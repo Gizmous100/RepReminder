@@ -108,9 +108,11 @@ Obj.__index = function(_, key)
     return function() end
 end
 local blocked = {}
+local objects = {} -- every widget, font strings and textures too
 local function newObj(parent, protected)
     local o = setmetatable({ parent = parent or false, scripts = {}, events = {}, shown = true, alpha = 1,
         attrs = {}, protected = protected or false, template = false }, Obj)
+    objects[#objects + 1] = o
     -- A frame with a secure child is protected too.
     if protected then
         local p = parent
@@ -427,11 +429,11 @@ end
 check(RepReminderDB.sound == true and RepReminderDB.minimapHide == false, "settings toggled back")
 
 -- 15. Where it goes: chat only, screen only, nowhere.
-local function reenter(mapID)
+local function reenter(mapID, kind)
     leave()
     printed = {}
     sounds = S.sounds
-    enter(mapID)
+    enter(mapID, kind)
 end
 ns.SetWhere("chat")
 check(not shown(), "chat only: the window goes")
@@ -512,6 +514,28 @@ check(RepReminderDB.minimapHide == true and not mm:IsShown(), "the minimap box h
 click(8)
 check(mm:IsShown(), "and shows it")
 check(boxes[1].Text.text and boxes[1].Text.text:find("Elemental Attractor", 1, true), "the attractor's label")
+
+-- 19. Each item names its own faction; no trinket reminder in Naxxramas (the Scourgestones are not there).
+S.bags[ATTRACTOR], S.bags[CENSER] = 0, 1
+S.bags[SEAL], S.worn[SEAL], S.worn[COMMISSION] = 1, nil, nil
+ns.SetWhere("both")
+die()
+S.dead = false
+fire("PLAYER_ALIVE")
+reenter(533, "raid")
+check(shown() and rowsShown() == 1 and button(1).attrs.item == "item:" .. CENSER, "Naxxramas: the censer only")
+check(logHas("use Arcane Censer|r (Kirin Tor)"), "the censer's chat line names the Kirin Tor")
+local whyText
+for _, o in ipairs(objects) do
+    if o.shown and type(o.text) == "string" and o.text:find("Motes of Unstable Magic", 1, true) then
+        whyText = o.text
+    end
+end
+check(whyText and whyText:find("Kirin Tor", 1, true), "the censer's window row names the Kirin Tor")
+S.bags[ATTRACTOR], S.bags[CENSER] = 1, 0
+reenter(329)
+check(logHas("use Elemental Attractor|r (Earthen Ring)") and logHas("put on Seal of the Dawn|r (Argent Dawn)"),
+    "the attractor names the Earthen Ring, the seal the Argent Dawn")
 
 realPrint(("%d checks, %d failed"):format(checks, failures))
 exit(failures == 0 and 0 or 1)

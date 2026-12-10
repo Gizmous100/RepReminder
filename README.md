@@ -13,10 +13,12 @@ Type `/reprem` in game, or click the minimap button.
 
 ## What it reminds you of
 
-- **Elemental Attractor** (Horde) or **Arcane Censer** (Alliance), in every dungeon and raid: use it when its buff, Magical Awareness, is off. While it is up, casters and strong enemies drop Motes of Unstable Magic for the Earthen Ring.
-- **Seal of the Dawn**, **Rune of the Dawn** or **Argent Dawn Commission**, in Stratholme, Scholomance and Naxxramas: put it on when you don't wear any of them. The Scourge drop Scourgestones for the Argent Dawn only while you wear it.
+- **Elemental Attractor** (Horde) or **Arcane Censer** (Alliance), in every dungeon and raid: use it when its buff, Magical Awareness, is off. While it is up, casters and strong enemies drop Motes of Unstable Magic. The Horde turns them in for the Earthen Ring, the Alliance for the Kirin Tor.
+- **Seal of the Dawn**, **Rune of the Dawn** or **Argent Dawn Commission**, in Stratholme and Scholomance: put it on when you don't wear any of them. The Scourge drop Scourgestones for the Argent Dawn only while you wear it. Kills there give Argent Dawn reputation without it.
 
 You only get a reminder for an item that is in your bags. Each one can be turned off in the settings.
+
+No other WoW Forever item works like these (checked in December 2026). Items you only turn in, like Scourgestones or Blackmaw Pouches, drop without anything to use or wear.
 
 ## Settings
 

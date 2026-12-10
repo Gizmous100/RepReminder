@@ -197,19 +197,20 @@ local function Create()
         end
         local what = r.action == "equip" and "Put it on" or "Use it"
         MakeCheck(28, y, ("%s  |cffffffff%s|r"):format(table.concat(icons, ""), table.concat(names, ", ")),
-            { table.concat(names, ", "), ("%s in %s.\n\n%s"):format(what, r.place, r.why) },
+            { table.concat(names, ", "), ("%s in %s.\n\n%s"):format(what, r.place, r.why:format(ns.RepsText(r))) },
             function() return not ns.db.skip[r.key] end, function(v) ns.SetReminder(r.key, v) end)
         y = y + 24
-        -- under it: the reputation, where, and whether you have the item
+        -- under it: the reputation (of the item you have, when you have one), where, and whether you have it
         MakeNote(56, y, function()
-            local state = ns.ItemState(r)
+            local state, item = ns.ItemState(r)
             local s = "not in your bags"
             if state == "worn" then
                 s = GREEN .. "worn|r"
             elseif state == "bags" then
                 s = GREEN .. "in your bags|r"
             end
-            return ("%s   ·   %s   ·   %s"):format(r.rep, r.place, s)
+            local rep = item and ns.RepOf(r, item) or ns.RepsText(r)
+            return ("%s   ·   %s   ·   %s"):format(rep, r.place, s)
         end)
         y = y + (i < #ns.REMINDERS and 26 or 16)
     end

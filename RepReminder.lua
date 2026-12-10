@@ -6,32 +6,58 @@ local ADDON, ns = ...
 -- What to remind of.
 -- action: "use" (an item that gives a buff) or "equip" (a trinket you wear for it).
 -- items: best first. The first one in your bags is offered. names: shown until the game knows the item.
+-- reps: the faction each item is for. why: what it does, %s the faction.
 -- instances: the instance map IDs where it counts. None: every dungeon and raid. place: the same, in words.
+-- No other WoW Forever item works like these (searched 2026-12-10: guides on Wowhead, Icy Veins, Method and
+-- others list only these two). Items you just turn in (Scourgestones, Blackmaw Pouches...) need no reminder.
 local REMINDERS = {
     {
         key = "awareness",
         action = "use",
-        -- Elemental Attractor (Horde) and Arcane Censer (Alliance): not used up, and both give the same buff.
+        -- Not used up, and both give the same buff. The motes go to Nuara Tremorhoof in Mulgore (Horde) or
+        -- Archmage Celindra in Dalaran (Alliance).
         items = { 281371, 275730 },
         names = { "Elemental Attractor", "Arcane Censer" },
+        reps = { "Earthen Ring", "Kirin Tor" },
         buff = 1297774, -- Magical Awareness: 2 hours. Dying takes it off.
         duration = 7200,
-        rep = "Earthen Ring",
         place = "every dungeon and raid",
-        why = "Casters and strong enemies drop Motes of Unstable Magic for the Earthen Ring.",
+        why = "Casters and strong enemies drop Motes of Unstable Magic for the %s.",
     },
     {
         key = "dawn",
         action = "equip",
+        -- Kills there give Argent Dawn reputation without it; the Scourgestones need it worn.
         items = { 13209, 19812, 12846 },
         names = { "Seal of the Dawn", "Rune of the Dawn", "Argent Dawn Commission" },
-        instances = { [329] = true, [289] = true, [533] = true },
-        rep = "Argent Dawn",
-        place = "Stratholme, Scholomance and Naxxramas",
-        why = "The Scourge drop Scourgestones for the Argent Dawn only while you wear it.",
+        reps = { "Argent Dawn", "Argent Dawn", "Argent Dawn" },
+        instances = { [329] = true, [289] = true }, -- Stratholme, Scholomance
+        place = "Stratholme and Scholomance",
+        why = "The Scourge drop Scourgestones for the %s only while you wear it.",
     },
 }
 ns.REMINDERS = REMINDERS
+
+-- The faction an item of the reminder is for.
+local function repOf(r, item)
+    for i, id in ipairs(r.items) do
+        if id == item then return r.reps[i] end
+    end
+    return r.reps[1]
+end
+ns.RepOf = repOf
+
+-- The reminder's factions, each once ("Earthen Ring or Kirin Tor").
+function ns.RepsText(r)
+    local seen, out = {}, {}
+    for _, rep in ipairs(r.reps) do
+        if not seen[rep] then
+            seen[rep] = true
+            out[#out + 1] = rep
+        end
+    end
+    return table.concat(out, " or ")
+end
 
 -- Where a reminder goes (RepReminderDB.where), in the settings' order.
 local WHERE = {
@@ -327,7 +353,7 @@ end
 
 local function chatLine(d)
     say(("|cffffffff%s %s|r (%s)."):format(d.r.action == "equip" and "put on" or "use", itemName(d.item, d.r),
-        d.r.rep))
+        repOf(d.r, d.item)))
 end
 
 -- The sound and the chat line, once for each reminder that became due.
@@ -480,7 +506,7 @@ local function layout(list)
         end
         b.icon:SetTexture(itemIcon(d.item))
         row.name:SetText((d.r.action == "equip" and "Put on %s" or "Use %s"):format(itemName(d.item, d.r)))
-        row.why:SetText(d.r.why)
+        row.why:SetText(d.r.why:format(repOf(d.r, d.item)))
         row.key, row.shown = d.r.key, true
         b:Show()
         row.name:Show()
