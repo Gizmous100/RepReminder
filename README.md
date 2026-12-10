@@ -8,6 +8,9 @@ Type `/reprem` in game, or click the minimap button.
 
 ## Install
 
+**From CurseForge:** install it with the CurseForge app. Pick your *WoW Forever* installation first.
+
+**From GitHub:**
 1. Download the latest release zip (or *Code → Download ZIP*).
 2. Put the folder into `World of Warcraft\_forever_\Interface\AddOns\`.
 3. Make sure the folder is named exactly **`RepReminder`**. *Download ZIP* names it `RepReminder-main`, so rename it.
@@ -50,4 +53,12 @@ No other WoW Forever item works like these (checked in December 2026). Items you
 
 ## Tests
 
-`luajit tests/test_repreminder.lua` runs the addon against a fake game API.
+`luajit tests/test_repreminder.lua` runs the addon against a fake game API. GitHub runs it on every push.
+
+## Releases
+
+A tag such as `v1.0.1` builds the zip and publishes it as a GitHub release (`.github/workflows/release.yml`, with the BigWigs packager). The tag must match `## Version:` in `RepReminder.toc`, and `CHANGELOG.md` needs a `## 1.0.1` section. The zip also goes to CurseForge (project 1865488) as a WoW Forever file, when the repository has a `CF_API_TOKEN` secret.
+
+*Actions → Release → Run workflow* only builds the zip, as a downloadable artifact, without publishing anything.
+
+A release doesn't change the CurseForge project page. The page's description is kept in `.github/curseforge-description.html`, as HTML. When a release adds or renames a feature, update that file and paste it into **Description** in the CurseForge author console. The project's logo is `.github/logo.png`.
