@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: |cffffd100Rep Reminder|r
+## Notes: In a dungeon, reminds you to use the item that lets you gain reputation there (Elemental Attractor, Arcane Censer, Seal of the Dawn...): in the middle of the screen, in the chat, or both. /reprem
+## Version: 1.0.0
+## X-License: MIT
+## SavedVariables: RepReminderDB
+## SavedVariablesPerCharacter: RepReminderCharDB
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## AddonCompartmentFunc: RepReminder_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: RepReminder_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: RepReminder_OnCompartmentLeave
+
+RepReminder.lua
+UI.lua
+Minimap.lua

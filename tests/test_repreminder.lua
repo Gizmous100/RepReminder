@@ -1,0 +1,517 @@
+-- Runs the addon (every .lua file of the .toc, in its order) against a fake WoW API. The game does not load this
+-- file: it is not in the .toc.
+-- Usage: luajit tests/test_repreminder.lua [path to the addon's folder]
+local testDir = (arg[0] or ""):match("^(.*)[/\\]") or "."
+local addonDir = arg[1] or (testDir .. "/..")
+local realPrint = print
+---@diagnostic disable-next-line: undefined-global
+local loadfile, exit, openFile = loadfile, os.exit, io.open
+
+local printed = {}
+print = function(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring(select(i, ...)) end
+    printed[#printed + 1] = table.concat(parts, " ")
+end
+local function logHas(text)
+    for _, line in ipairs(printed) do if line:find(text, 1, true) then return true end end
+    return false
+end
+
+strlower = string.lower
+strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+SlashCmdList = {}
+
+------------------------------------------------------------------------------------------------ the game state
+local S = {}
+local function resetState()
+    S.time = 1000            -- GetTime
+    S.server = 5000000       -- GetServerTime
+    S.inside, S.kind, S.mapID = false, "none", 0
+    S.bags = {}              -- itemID -> count
+    S.worn = {}              -- itemID -> true
+    S.auras = {}             -- spellID -> { expirationTime = }
+    S.aurasSecret = false
+    S.cooldowns = {}         -- itemID -> { start, duration }
+    S.dead = false
+    S.combat = false
+    S.secretSpellIDs = false
+    S.sounds = 0
+end
+resetState()
+
+local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
+issecretvalue = function(v) return v == SECRET end
+
+GetTime = function() return S.time end
+GetServerTime = function() return S.server end
+time = function() return S.server end
+IsInInstance = function() return S.inside, S.kind end
+GetInstanceInfo = function() return "Dungeon", S.kind, 1, "Normal", 5, 0, false, S.mapID end
+UnitIsDeadOrGhost = function() return S.dead end
+InCombatLockdown = function() return S.combat end
+PlaySound = function() S.sounds = S.sounds + 1 end
+SOUNDKIT = { RAID_WARNING = 8959 }
+
+local ITEM_SPELL = { [281371] = 98477, [275730] = 98478 }
+C_Item = {
+    GetItemCount = function(id) return S.bags[id] or 0 end,
+    IsEquippedItem = function(id) return S.worn[id] == true end,
+    GetItemSpell = function(id) if ITEM_SPELL[id] then return "Unstable Magic", ITEM_SPELL[id] end end,
+    GetItemNameByID = function() return nil end, -- not cached: the addon's own names are used
+    GetItemIconByID = function() return 134400 end,
+}
+C_Container = {
+    GetItemCooldown = function(id)
+        local c = S.cooldowns[id]
+        if c then return c[1], c[2], 1 end
+        return 0, 0, 1
+    end,
+}
+C_UnitAuras = {
+    GetPlayerAuraBySpellID = function(id)
+        if S.aurasSecret then return SECRET end
+        local a = S.auras[id]
+        if a and a.expirationTime <= S.time then return nil end -- run out
+        return a
+    end,
+}
+C_Secrets = { ShouldAurasBeSecret = function() return S.aurasSecret end }
+
+local timers = {}
+C_Timer = { After = function(sec, fn) timers[#timers + 1] = { at = S.time + sec, fn = fn } end }
+-- Moves both clocks on and runs the timers that came due, in order.
+local function advance(sec)
+    local target = S.time + sec
+    while true do
+        local best, bi
+        for i, t in ipairs(timers) do
+            if t.at <= target and (not best or t.at < best.at) then best, bi = t, i end
+        end
+        if not best then break end
+        table.remove(timers, bi)
+        local step = best.at - S.time
+        if step > 0 then S.time, S.server = best.at, S.server + step end
+        best.fn()
+    end
+    S.server = S.server + (target - S.time)
+    S.time = target
+end
+
+------------------------------------------------------------------------------------------------ fake widgets
+local frames = {}
+local Obj = {}
+Obj.__index = function(_, key)
+    local m = rawget(Obj, key)
+    if m ~= nil then return m end
+    return function() end
+end
+local blocked = {}
+local function newObj(parent, protected)
+    local o = setmetatable({ parent = parent or false, scripts = {}, events = {}, shown = true, alpha = 1,
+        attrs = {}, protected = protected or false, template = false }, Obj)
+    -- A frame with a secure child is protected too.
+    if protected then
+        local p = parent
+        while p do p.protected = true; p = p.parent end
+    end
+    return o
+end
+local function guard(self, what)
+    if self.protected and S.combat then blocked[#blocked + 1] = what end
+end
+function Obj:RegisterEvent(e) self.events[e] = true end
+function Obj:RegisterUnitEvent(e) self.events[e] = true end
+function Obj:UnregisterEvent(e) self.events[e] = nil end
+function Obj:SetScript(name, fn) self.scripts[name] = fn end
+function Obj:Show() guard(self, "Show"); self.shown = true end
+function Obj:Hide() guard(self, "Hide"); self.shown = false end
+function Obj:IsShown() return self.shown end
+function Obj:SetAttribute(k, v) guard(self, "SetAttribute"); self.attrs[k] = v end
+function Obj:SetAlpha(a) self.alpha = a end
+function Obj:SetText(t) self.text = t end
+function Obj:GetText() return self.text end
+function Obj:GetPoint() return "CENTER", UIParent, "CENTER", 0, 120 end
+function Obj:CreateFontString() return newObj(self) end
+function Obj:CreateTexture() return newObj(self) end
+function Obj:CreateAnimationGroup() return newObj(self) end
+function Obj:CreateAnimation() return newObj(self) end
+function Obj:GetParent() return self.parent end
+function Obj:GetWidth() return 140 end
+function Obj:GetHeight() return 140 end
+function Obj:GetCenter() return 500, 400 end
+function Obj:GetEffectiveScale() return 1 end
+function Obj:GetStringHeight() return 14 end
+function Obj:GetStringWidth() return 120 end
+function Obj:SetChecked(v) self.checked = v and true or false end
+function Obj:GetChecked() return self.checked end
+function Obj:SetDesaturated(v) self.desaturated = v and true or false end
+
+UIParent = newObj(nil)
+GameTooltip = newObj(UIParent)
+Minimap = newObj(UIParent)
+UISpecialFrames = {}
+tinsert = table.insert
+GetCursorPosition = function() return 600, 400 end
+CreateFont = function() return newObj(nil) end
+CreateFrame = function(_, name, parent, template)
+    local f = newObj(parent, template == "SecureActionButtonTemplate")
+    f.name, f.template = name, template
+    if template == "UICheckButtonTemplate" then f.Text = newObj(f) end
+    frames[#frames + 1] = f
+    if name then _G[name] = f end
+    return f
+end
+
+local function fire(event, ...)
+    for _, f in ipairs(frames) do
+        if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+
+------------------------------------------------------------------------------------------------ load the addon
+local ns = {}
+do
+    local toc = assert(openFile(addonDir .. "/RepReminder.toc", "r"))
+    for line in toc:lines() do
+        line = line:gsub("\r", "")
+        if line:match("%.lua$") then
+            local chunk = assert(loadfile(addonDir .. "/" .. line))
+            chunk("RepReminder", ns)
+        end
+    end
+    toc:close()
+end
+-- Settings from the first test build ("enabled", "chat"): turned into "where".
+RepReminderDB = { enabled = true, chat = false, sound = true }
+fire("ADDON_LOADED", "RepReminder")
+
+------------------------------------------------------------------------------------------------ the checks
+local failures, checks = 0, 0
+local function check(cond, what)
+    checks = checks + 1
+    if not cond then
+        failures = failures + 1
+        realPrint("FAIL: " .. what)
+    end
+end
+
+local function window() return _G["RepReminderFrame"] end
+local function shown() return window() ~= nil and window():IsShown() end
+local function button(i) return _G["RepReminderButton" .. i] end
+local function rowsShown()
+    local n = 0
+    for i = 1, 5 do
+        local b = button(i)
+        if b and b.shown then n = n + 1 end
+    end
+    return n
+end
+
+local function enter(mapID, kind)
+    S.inside, S.kind, S.mapID = true, kind or "party", mapID
+    S.aurasSecret = true -- the game hides auras in dungeons
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(3)
+end
+local function leave()
+    S.inside, S.kind, S.mapID = false, "none", 0
+    S.aurasSecret = false
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(3)
+end
+
+local ATTRACTOR, CENSER, SEAL, RUNE, COMMISSION = 281371, 275730, 13209, 19812, 12846
+local BUFF = 1297774
+
+-- The item used: the buff is on (the game may hide it), and the cast is told.
+local function useItem(castID, spellID)
+    S.auras[BUFF] = { expirationTime = S.time + 7200 }
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", castID, spellID or BUFF)
+end
+local function die()
+    S.dead = true
+    S.auras = {}
+    fire("PLAYER_DEAD")
+end
+
+-- 0. The old settings carried over; the minimap button is there.
+check(RepReminderDB.where == "screen" and RepReminderDB.enabled == nil, "old settings: no chat line -> screen")
+check(_G["RepReminderMinimapButton"] ~= nil, "minimap button made")
+ns.SetWhere("both")
+
+-- 1. Outside: nothing.
+S.bags[ATTRACTOR] = 1
+fire("PLAYER_ENTERING_WORLD", true, false)
+advance(3)
+check(not shown(), "no window outside a dungeon")
+
+-- 2. Into a dungeon with the attractor and no buff: the window, its button, a sound and a chat line.
+printed = {}
+enter(429)
+check(shown(), "window in a dungeon with the attractor, buff off")
+check(rowsShown() == 1, "one row (the Seal of the Dawn counts only in Scourge dungeons)")
+check(button(1) and button(1).attrs.item == "item:" .. ATTRACTOR, "the button uses the attractor")
+check(button(1) and button(1).attrs.type == "item", "the button is an item button")
+check(S.sounds == 1, "one sound")
+check(logHas("use Elemental Attractor"), "chat line names the item")
+
+-- 3. Used (its spell cast seen): the window goes.
+useItem("cast-1")
+advance(1)
+check(not shown(), "window gone once the buff is up")
+
+-- 4. Still up when entering again: no window. Also where auras show inside, but not yet after the loading screen.
+leave()
+enter(429)
+check(not shown(), "no window with the buff kept from before")
+leave()
+local kept = S.auras[BUFF]
+S.auras[BUFF] = nil
+S.inside, S.kind, S.mapID = true, "party", 429
+fire("PLAYER_ENTERING_WORLD", false, false)
+advance(3)
+check(not shown(), "no window when the aura is not there yet inside")
+S.auras[BUFF] = kept
+
+-- 5. A death takes it off: back once alive, inside.
+die()
+advance(1)
+check(not shown(), "no window while dead")
+S.dead = false
+fire("PLAYER_ALIVE")
+advance(1)
+check(shown(), "window again after a death")
+
+-- 6. The X closes it until the next entry.
+useItem("cast-2")
+advance(1)
+die()
+S.dead = false
+fire("PLAYER_UNGHOST")
+advance(1)
+check(shown(), "shown before the X")
+local closeX
+for _, f in ipairs(frames) do
+    if f.template == "UIPanelCloseButton" then closeX = f end
+end
+closeX.scripts.OnClick(closeX)
+advance(1)
+check(not shown(), "the X closes it")
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(not shown(), "it stays closed on later checks")
+leave()
+enter(429)
+check(shown(), "back on the next entry")
+
+-- 7. The buff running out inside brings it back, even closed.
+useItem("cast-3")
+advance(1)
+check(not shown(), "hidden with the buff up")
+closeX.scripts.OnClick(closeX)
+advance(7200)
+check(shown(), "back when the 2 hours are over")
+
+-- 8. Secret spell IDs are not compared; the item's cooldown tells it was used.
+S.secretSpellIDs = true
+useItem("cast-4", SECRET)
+advance(1)
+check(shown(), "a secret spell ID changes nothing")
+S.cooldowns[ATTRACTOR] = { S.time - 5, 30 }
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(not shown(), "the item's cooldown counts as used")
+S.cooldowns[ATTRACTOR] = nil
+
+-- 9. Outside, the aura read keeps its end: 10 minutes left, then inside it runs out on time.
+die()
+S.dead = false
+fire("PLAYER_ALIVE")
+leave()
+check(RepReminderCharDB.buffUntil.awareness == 0, "outside, no aura: off")
+S.auras[BUFF] = { expirationTime = S.time + 600 }
+fire("UNIT_AURA", "player")
+advance(1)
+enter(429)
+check(not shown(), "no window: 10 minutes left, read outside")
+advance(600)
+check(shown(), "window when those 10 minutes are over")
+
+-- 10. Stratholme with the Seal of the Dawn in the bags: two rows. Put on: one row left.
+leave()
+S.bags[SEAL] = 1
+S.bags[COMMISSION] = 1
+enter(329)
+check(shown() and rowsShown() == 2, "two rows in Stratholme")
+check(button(2) and button(2).attrs.item == "item:" .. SEAL, "the seal comes before the commission")
+S.worn[SEAL] = true
+fire("PLAYER_EQUIPMENT_CHANGED", 13, true)
+advance(1)
+check(shown() and rowsShown() == 1, "one row once the seal is on")
+S.worn[SEAL], S.worn[COMMISSION] = nil, true
+fire("PLAYER_EQUIPMENT_CHANGED", 13, true)
+advance(1)
+check(rowsShown() == 1, "the commission worn counts too")
+
+-- 11. Not in other dungeons: the seal row only where the Scourge are.
+S.worn[COMMISSION] = nil
+leave()
+enter(230) -- Blackrock Depths
+check(rowsShown() == 1 and button(1).attrs.item == "item:" .. ATTRACTOR, "no seal row outside Scourge dungeons")
+leave()
+S.bags[SEAL], S.bags[RUNE] = 0, 1
+enter(289) -- Scholomance
+check(button(2).attrs.item == "item:" .. RUNE, "the Rune of the Dawn offered when it is the one carried")
+S.bags[SEAL], S.bags[RUNE] = 1, 0
+
+-- 12. In a fight nothing protected changes; it waits for the fight's end.
+leave()
+S.bags[ATTRACTOR] = 0
+S.bags[CENSER] = 1
+blocked = {}
+S.combat = true
+enter(329)
+check(not shown(), "not shown in a fight")
+check(#blocked == 0, "nothing protected touched in a fight: " .. table.concat(blocked, ", "))
+S.combat = false
+fire("PLAYER_REGEN_ENABLED")
+check(shown() and rowsShown() == 2, "shown after the fight")
+check(button(1).attrs.item == "item:" .. CENSER, "the Alliance's censer offered")
+S.combat = true
+fire("PLAYER_REGEN_DISABLED")
+check(window().alpha < 1, "faded in a fight")
+S.worn[SEAL] = true
+useItem("cast-5")
+advance(1)
+check(#blocked == 0, "still nothing protected touched")
+check(window().alpha == 0, "done in a fight: invisible at once")
+S.combat = false
+fire("PLAYER_REGEN_ENABLED")
+check(not shown(), "hidden after the fight")
+
+-- 13. Raids count; nothing carried: nothing.
+leave()
+S.bags[CENSER] = 0
+S.worn[SEAL] = nil
+S.bags[SEAL] = 0
+S.bags[COMMISSION] = 0
+enter(409, "raid")
+check(not shown(), "nothing carried: no window")
+
+-- 14. /reprem test, where, status, and no error from any command.
+local sounds = S.sounds
+printed = {}
+SlashCmdList.REPREMINDER("test")
+check(shown() and rowsShown() == 2, "test shows every reminder")
+check(S.sounds == sounds + 1 and logHas("put on Seal of the Dawn"), "test: the sound and the chat lines")
+SlashCmdList.REPREMINDER("test")
+check(not shown(), "test again hides it")
+S.bags[ATTRACTOR] = 1
+advance(7201) -- the buff from the fight above runs out
+check(shown(), "shown when the buff ran out")
+SlashCmdList.REPREMINDER("none")
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(not shown(), "none: nothing")
+SlashCmdList.REPREMINDER("both")
+advance(1)
+check(shown(), "both again: shown")
+printed = {}
+SlashCmdList.REPREMINDER("status")
+check(logHas("Magical Awareness") and logHas("off, or not known"), "status tells the buff")
+for _, cmd in ipairs({ "", "", "help", "sound", "sound", "minimap", "minimap", "reset" }) do
+    SlashCmdList.REPREMINDER(cmd)
+end
+check(RepReminderDB.sound == true and RepReminderDB.minimapHide == false, "settings toggled back")
+
+-- 15. Where it goes: chat only, screen only, nowhere.
+local function reenter(mapID)
+    leave()
+    printed = {}
+    sounds = S.sounds
+    enter(mapID)
+end
+ns.SetWhere("chat")
+check(not shown(), "chat only: the window goes")
+reenter(429)
+check(not shown(), "chat only: no window inside")
+check(logHas("use Elemental Attractor") and S.sounds == sounds + 1, "chat only: a line and the sound")
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+printed = {}
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(not logHas("Elemental Attractor"), "chat only: told once, not on each check")
+ns.SetWhere("screen")
+reenter(429)
+check(shown(), "screen only: the window")
+check(not logHas("Elemental Attractor") and S.sounds == sounds + 1, "screen only: the sound, no chat line")
+ns.SetWhere("none")
+check(not shown(), "none: the window goes at once")
+reenter(429)
+check(not shown() and #printed == 0 and S.sounds == sounds, "none: nothing at all")
+ns.SetWhere("both")
+
+-- 16. A reminder turned off.
+ns.SetReminder("awareness", false)
+check(not shown(), "the attractor turned off: its window goes")
+S.bags[SEAL] = 1
+reenter(329)
+check(shown() and rowsShown() == 1 and button(1).attrs.item == "item:" .. SEAL, "only the seal in Stratholme")
+SlashCmdList.REPREMINDER("test")
+check(rowsShown() == 1, "the test leaves out what is turned off")
+SlashCmdList.REPREMINDER("test")
+ns.SetReminder("awareness", true)
+check(rowsShown() == 2, "turned back on: two rows")
+check(RepReminderDB.skip.awareness == nil, "nothing left in skip")
+
+-- 17. The minimap button: right-click off (gray), again back to where it went before.
+local mm = _G["RepReminderMinimapButton"]
+ns.SetWhere("chat")
+mm.scripts.OnClick(mm, "RightButton")
+check(RepReminderDB.where == "none" and mm.icon.desaturated, "right-click: off, gray icon")
+mm.scripts.OnClick(mm, "RightButton")
+check(RepReminderDB.where == "chat" and not mm.icon.desaturated, "right-click again: back to chat only")
+mm.scripts.OnEnter(mm)
+mm.scripts.OnClick(mm, "LeftButton")
+check(_G["RepReminderSettings"] and _G["RepReminderSettings"]:IsShown(), "left-click: the settings")
+RepReminder_OnCompartmentEnter(nil, mm)
+RepReminder_OnCompartmentClick(nil, "LeftButton")
+check(not _G["RepReminderSettings"]:IsShown(), "the game's addon menu toggles it too")
+
+-- 18. The settings window: its check boxes change the settings.
+ns.UI.Show()
+local boxes = {}
+for _, f in ipairs(frames) do
+    if f.template == "UICheckButtonTemplate" then boxes[#boxes + 1] = f end
+end
+check(#boxes == 8, "8 check boxes (2 items, 4 places, sound, minimap): " .. #boxes)
+local function click(i)
+    local cb = boxes[i]
+    cb:SetChecked(not cb:GetChecked())
+    cb.scripts.OnClick(cb)
+end
+check(boxes[1]:GetChecked() and boxes[2]:GetChecked(), "both items on")
+check(boxes[5]:GetChecked() and not boxes[3]:GetChecked(), "chat only checked")
+click(2)
+check(RepReminderDB.skip.dawn == true and not boxes[2]:GetChecked(), "the seal's box turns it off")
+click(2)
+check(RepReminderDB.skip.dawn == nil, "and on")
+click(3)
+check(RepReminderDB.where == "both" and boxes[3]:GetChecked() and not boxes[5]:GetChecked(), "a place picked")
+click(6)
+check(RepReminderDB.where == "none" and not shown(), "nowhere picked: off")
+click(3)
+click(7)
+check(RepReminderDB.sound == false, "the sound box")
+click(7)
+click(8)
+check(RepReminderDB.minimapHide == true and not mm:IsShown(), "the minimap box hides the button")
+click(8)
+check(mm:IsShown(), "and shows it")
+check(boxes[1].Text.text and boxes[1].Text.text:find("Elemental Attractor", 1, true), "the attractor's label")
+
+realPrint(("%d checks, %d failed"):format(checks, failures))
+exit(failures == 0 and 0 or 1)

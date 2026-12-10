@@ -1,0 +1,49 @@
+# Rep Reminder
+
+A World of Warcraft addon (WoW Forever). When you enter a dungeon, it reminds you to use the item that lets you gain reputation there. You choose where: a window in the middle of the screen, a line in the chat, both, or nowhere. Click the item's icon in the window to use it. The window goes away once it is done.
+
+Type `/reprem` in game, or click the minimap button.
+
+## Install
+
+1. Download the latest release zip (or *Code → Download ZIP*).
+2. Put the folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+3. Make sure the folder is named exactly **`RepReminder`**. *Download ZIP* names it `RepReminder-main`, so rename it.
+4. Restart the game or type `/reload`.
+
+## What it reminds you of
+
+- **Elemental Attractor** (Horde) or **Arcane Censer** (Alliance), in every dungeon and raid: use it when its buff, Magical Awareness, is off. While it is up, casters and strong enemies drop Motes of Unstable Magic for the Earthen Ring.
+- **Seal of the Dawn**, **Rune of the Dawn** or **Argent Dawn Commission**, in Stratholme, Scholomance and Naxxramas: put it on when you don't wear any of them. The Scourge drop Scourgestones for the Argent Dawn only while you wear it.
+
+You only get a reminder for an item that is in your bags. Each one can be turned off in the settings.
+
+## Settings
+
+- **What to remind you of:** a check box for each item group. Under it: the reputation, where it counts, and whether the item is in your bags or worn.
+- **Where to remind you:** the middle of the screen and the chat, the middle of the screen only, the chat only, or nowhere (off).
+- **Sound** with the reminder (the raid warning sound).
+- **Minimap button.** Left-click: the settings. Right-click: reminders off, and again back on. Drag: move it round the map. It is also in the game's addon menu.
+- **Test** shows a reminder now, as set. **Window to the middle** puts the reminder window back. You can drag it anywhere.
+
+## How it works
+
+- **Each time you enter** a dungeon or raid it checks. It tells you once for each item, not again while it waits.
+- **The icon is a button.** Clicking it uses the item. A trinket goes on as with a right-click in your bags.
+- **The X closes the window** until you enter again. It also comes back after a death or when the buff runs out.
+- **In a fight** the game does not let addons show or hide a window with a button. The window fades, and a new reminder waits until the fight is over.
+- **In dungeons the game hides your buffs from addons.** So the addon keeps the buff's end time itself: read outside, set when you use the item, cleared when you die. If it doesn't know, it reminds you. One click too many is better than a run without the buff.
+
+## Commands
+
+- `/reprem`: the settings.
+- `/reprem test`: what a reminder looks like now (again to hide the window).
+- `/reprem both` | `screen` | `chat` | `none`: where reminders go.
+- `/reprem sound`: the sound on or off.
+- `/reprem status`: what the addon knows now.
+- `/reprem minimap`: hide or show the minimap button.
+- `/reprem reset`: the reminder window back in the middle of the screen.
+
+## Tests
+
+`luajit tests/test_repreminder.lua` runs the addon against a fake game API.
