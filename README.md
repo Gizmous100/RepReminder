@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/logo.png" width="128" alt="Rep Reminder logo"></p>
+
 # Rep Reminder
 
 A World of Warcraft addon (WoW Forever). When you enter a dungeon, it reminds you to use the item that lets you gain reputation there. You choose where: a window in the middle of the screen, a line in the chat, both, or nowhere. Click the item's icon in the window to use it. The window goes away once it is done.
