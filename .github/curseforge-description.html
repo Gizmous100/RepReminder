@@ -1,0 +1,62 @@
+<h1>Rep Reminder</h1>
+<p>You walk into Stratholme with the Argent Dawn Commission still in your bags. Or your Elemental Attractor's buff ran out an hour ago. The whole run gives you no Scourgestones or no Motes.</p>
+<p><strong>Rep Reminder</strong> tells you as you come into the dungeon. A window in the middle of the screen shows the item, and <strong>one click on its icon uses it</strong>.</p>
+<p>Type <code>/reprem</code> or click the minimap button.</p>
+
+<h2>What it reminds you of</h2>
+<ul>
+<li><strong>Elemental Attractor</strong> (Horde) or <strong>Arcane Censer</strong> (Alliance), in every dungeon and raid: use it when its buff, Magical Awareness, is off. While it is up, casters and strong enemies drop Motes of Unstable Magic. The Horde turns them in for the <strong>Earthen Ring</strong>, the Alliance for the <strong>Kirin Tor</strong>.</li>
+<li><strong>Seal of the Dawn</strong>, <strong>Rune of the Dawn</strong> or <strong>Argent Dawn Commission</strong>, in Stratholme and Scholomance: put one on when you don't wear any of them. The Scourge drop Scourgestones for the <strong>Argent Dawn</strong> only while you wear it.</li>
+</ul>
+<p>You only get a reminder for an item that is in your bags. When it's already done (the buff is up, the trinket is on), nothing is said. Each reminder can be turned off.</p>
+<p>No other WoW Forever item works like these. Items you only turn in, like Scourgestones or Blackmaw Pouches, drop without anything to use or wear. If you find one the addon should know, open an issue (link below).</p>
+
+<h2>How it works</h2>
+<ul>
+<li><strong>Each time you enter</strong> a dungeon or raid, it checks. By default you also hear the raid warning sound and get a line in the chat, once for each item.</li>
+<li><strong>The icon is a button.</strong> Clicking it uses the item. A trinket goes on as with a right-click in your bags.</li>
+<li><strong>The window goes away by itself</strong> once it's done. The X closes it until you come in again.</li>
+<li><strong>It comes back</strong> after a death (dying takes the buff off) and when the 2-hour buff runs out inside.</li>
+<li><strong>In a fight</strong> the game doesn't let addons show or hide a window with a button. The window fades, and a new reminder waits until the fight is over.</li>
+<li><strong>In dungeons the game hides your buffs from addons.</strong> So Rep Reminder keeps the buff's end time itself: read outside, set when you use the item, cleared when you die. If it doesn't know, it reminds you. One click too many is better than a run without the buff.</li>
+</ul>
+
+<h2>Settings</h2>
+<ul>
+<li><strong>What to remind you of:</strong> a check box for each item. Under it: the faction, where it counts, and whether the item is in your bags or worn.</li>
+<li><strong>Where to remind you:</strong> the middle of the screen and the chat, the middle of the screen only, the chat only, or nowhere (off).</li>
+<li><strong>Sound</strong> with the reminder, and the <strong>minimap button</strong>.</li>
+<li><strong>Test</strong> shows a reminder now, as you set it. <strong>Window to the middle</strong> puts the reminder window back. You can drag it anywhere.</li>
+</ul>
+<p>At the top the window shows where you are, where reminders go, and how long your Magical Awareness has left.</p>
+<p><strong>The minimap button:</strong> left-click opens the settings, right-click turns the reminders off, and again back on. Drag it to move it round the map. Its icon is gray while the reminders are off. It is also in the game's addon menu.</p>
+
+<h2>Commands</h2>
+<table>
+<thead>
+<tr><th>Command</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>/reprem</code> or <code>/repreminder</code></td><td>open or close the settings</td></tr>
+<tr><td><code>/reprem test</code></td><td>what a reminder looks like now (again to hide the window)</td></tr>
+<tr><td><code>/reprem both</code></td><td>reminders in the middle of the screen and in the chat</td></tr>
+<tr><td><code>/reprem screen</code></td><td>reminders in the middle of the screen only</td></tr>
+<tr><td><code>/reprem chat</code></td><td>reminders in the chat only</td></tr>
+<tr><td><code>/reprem none</code></td><td>no reminders</td></tr>
+<tr><td><code>/reprem sound</code></td><td>the sound on or off</td></tr>
+<tr><td><code>/reprem status</code></td><td>what the addon knows now: your items and the buff</td></tr>
+<tr><td><code>/reprem minimap</code></td><td>minimap button on or off</td></tr>
+<tr><td><code>/reprem reset</code></td><td>the reminder window back in the middle of the screen</td></tr>
+<tr><td><code>/reprem help</code></td><td>list the commands</td></tr>
+</tbody>
+</table>
+
+<h2>Privacy and safety</h2>
+<ul>
+<li><strong>Nothing leaves your game.</strong> The addon sends nothing anywhere. Its messages go only to your own chat window.</li>
+<li><strong>Only what the game allows.</strong> The item is used only when you click its icon, through the game's own item button. Nothing is used or put on by itself.</li>
+</ul>
+
+<h2>Reporting a problem</h2>
+<p>Open a <a href="https://github.com/Gizmous100/RepReminder/issues">GitHub issue</a> with a screenshot and the output of <code>/reprem status</code>.</p>
+<p>Source code: <a href="https://github.com/Gizmous100/RepReminder">github.com/Gizmous100/RepReminder</a> (MIT license).</p>
