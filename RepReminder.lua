@@ -1,6 +1,7 @@
--- Rep Reminder: in a dungeon, reminds you to use (or put on) the item that lets you gain reputation there. As you
--- choose: a window in the middle of the screen, whose icon is a button that uses the item, a line in the chat, both,
--- or nothing. UI.lua is the settings window, Minimap.lua the button on the minimap.
+-- Rep Reminder: in a dungeon, reminds you to use (or put on) the item that lets you gain reputation there, and to loot
+-- the Tarnished Undermine Real from a boss. As you choose: a window in the middle of the screen, whose icon is a button
+-- that uses the item, a line in the chat, both, or nothing. UI.lua is the settings window, Minimap.lua the button on
+-- the minimap.
 local ADDON, ns = ...
 
 -- What to remind of.
@@ -59,6 +60,58 @@ function ns.RepsText(r)
     return table.concat(out, " or ")
 end
 
+-- The Tarnished Undermine Real: each boss below has one for you once a day (until the daily reset), in its corpse.
+-- You trade them in Booty Bay. A while after such a boss dies, if no Real came, a reminder says to loot it.
+-- Bosses by encounter ID, as ENCOUNTER_END gives it (in dungeons the game doesn't hide it). Two IDs for a boss: the
+-- old encounter and WoW Forever's own. The list follows ForeverDungeonJournal: every boss of the dungeons from Sunken
+-- Temple on, but the ones it found give none (most of Blackrock Depths' first half, the guards of Dire Maul North...).
+-- The encounter IDs are its own and DBM's. A boss with no encounter (Pusillin, Ezra Grimm) can't be told: none there.
+local REAL = { item = 226404, currency = 3469, name = "Tarnished Undermine Real" }
+REAL.bosses = {
+    -- Sunken Temple (Wowhead puts the Real on Dreamscythe and Morphaz, not on Weaver and Hazzas)
+    [3582] = "Atal'alarion", [486] = "Dreamscythe", [3588] = "Dreamscythe", [490] = "Morphaz", [3586] = "Morphaz",
+    [488] = "Jammal'an the Prophet", [3589] = "Jammal'an the Prophet", [493] = "Shade of Eranikus",
+    [3584] = "Shade of Eranikus", [492] = "Avatar of Hakkar", [3583] = "Avatar of Hakkar",
+    -- Blackrock Depths
+    [234] = "Fineous Darkvire", [232] = "Lord Incendius", [235] = "Bael'Gar", [236] = "General Angerforge",
+    [237] = "Golem Lord Argelmach", [238] = "Hurley Blackbreath", [239] = "Phalanx", [242] = "Ambassador Flamelash",
+    [244] = "Magmus", [245] = "Emperor Dagran Thaurissan", [2790] = "Emperor Dagran Thaurissan",
+    -- Lower Blackrock Spire
+    [267] = "Highlord Omokk", [268] = "Shadow Hunter Vosh'gajin", [269] = "War Master Voone",
+    [270] = "Mother Smolderweb", [271] = "Urok Doomhowl", [273] = "Gizrul the Slavener", [274] = "Halycon",
+    [275] = "Overlord Wyrmthalak",
+    -- Upper Blackrock Spire
+    [276] = "Pyroguard Emberseer", [3062] = "Pyroguard Emberseer", [278] = "Warchief Rend Blackhand",
+    [3063] = "Warchief Rend Blackhand", [279] = "The Beast", [3068] = "The Beast", [280] = "General Drakkisath",
+    [3069] = "General Drakkisath",
+    -- Dire Maul: East, West, North
+    [343] = "Zevrim Thornhoof", [344] = "Hydrospawn", [345] = "Lethtendris", [346] = "Alzzin the Wildshaper",
+    [347] = "Illyanna Ravenoak", [348] = "Magister Kalendris", [349] = "Immol'thar", [350] = "Tendris Warpwood",
+    [361] = "Prince Tortheldrin", [368] = "King Gordok",
+    -- Scholomance
+    [2801] = "Darkmaster Gandling", [2802] = "Doctor Theolen Krastinov", [2803] = "Instructor Malicia",
+    [2804] = "Jandice Barov", [2805] = "Kirtonos the Herald", [2806] = "Lady Illucia Barov",
+    [2807] = "Lord Alexei Barov", [2808] = "Lorekeeper Polkelt", [2809] = "Marduk Blackpool",
+    [2810] = "Ras Frostwhisper", [2811] = "Rattlegore", [2812] = "The Ravenian", [2813] = "Vectus",
+    -- Stratholme: Living, Undead
+    [472] = "The Unforgiven", [474] = "Timmy the Cruel", [475] = "Cannon Master Willey", [476] = "Malor the Zealous",
+    [477] = "Archivist Galford", [478] = "Balnazzar", [2798] = "Postmaster Malown", [1885] = "Postmaster Malown",
+    [479] = "Baroness Anastari", [480] = "Nerub'enkan", [481] = "Maleki the Pallid", [482] = "Magistrate Barthilas",
+    [483] = "Ramstein the Gorger", [484] = "Baron Rivendare",
+    -- Blackmaw Hold and Shaper's Terrace (WoW Forever's own, level 55-60): high enough for ForeverDungeonJournal; no
+    -- loot table shows the Real there yet
+    [3315] = "Withermaw", [3316] = "Impaan the Imprisoner", [3322] = "Bonesnout the Unbroken",
+    [3323] = "Blackmaw Behemoth", [3327] = "Elder Shaman Bloodmane", [3334] = "Varrox Bleakhoof",
+    [3336] = "Unbound Spirit",
+    [3498] = "Titanosaur", [3499] = "Izha'Rel and Tor'Rel", [3500] = "Thunderhoof", [3501] = "Venomridge",
+    [3502] = "Nanaya", [3503] = "Cinder", [3505] = "Bolt", [3507] = "Direhorn Matriarch", [3597] = "Snowtalon",
+    [3600] = "Vitrix",
+}
+ns.REAL = REAL
+local REAL_WAIT = 20 -- seconds after the boss dies: time to loot it before the reminder comes
+local REAL_KEEP = 600 -- seconds after which a boss left unlooted is no longer reminded
+ns.REAL_WAIT = REAL_WAIT
+
 -- Where a reminder goes (RepReminderDB.where), in the settings' order.
 local WHERE = {
     { key = "both", text = "middle of the screen and chat" },
@@ -72,7 +125,8 @@ for _, w in ipairs(WHERE) do WHERE_TEXT[w.key] = w.text end
 
 -- skip: the reminders turned off (by key). lastWhere: where it went before "none", for the minimap's right-click.
 local DEFAULTS = { where = "both", lastWhere = "both", sound = true, minimapHide = false, minimapAngle = 200 }
-local db, cdb = DEFAULTS, { buffUntil = {} } -- the saved tables from ADDON_LOADED on
+-- cdb.reals: [boss name] = server time its Real was looted.
+local db, cdb = DEFAULTS, { buffUntil = {}, reals = {} } -- the saved tables from ADDON_LOADED on
 ns.db = db
 -- Reminders closed with the X: not shown again until the next entry, a death, or the buff running out.
 local dismissed = {}
@@ -82,6 +136,8 @@ local testing = false
 local pending = false -- a change waits for the end of the fight
 ---@type Frame the window, made the first time it is needed
 local frame
+---@type FontString the line at its foot: what to do
+local hint
 local rows = {}
 local refresh, queueRefresh
 
@@ -247,6 +303,139 @@ local function buffUp(r)
 end
 ns.buffUp = buffUp
 
+------------------------------------------------------------------------------------------------ the Reals
+
+-- The Reals you have (the currency, and any still an item in the bags), and the most you may have (nil: no limit
+-- known). nil when the game hides them.
+local function realTotal()
+    local have, cap = 0, nil
+    local getInfo = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
+    if getInfo then
+        local info = call(getInfo, REAL.currency)
+        if not plain(info) then return nil end
+        if type(info) == "table" then
+            local q, m = info.quantity, info.maxQuantity
+            if not plain(q) then return nil end
+            if type(q) == "number" then have = q end
+            if plain(m) and type(m) == "number" and m > 0 then cap = m end
+        end
+    end
+    local bags = call(getCount, REAL.item)
+    if not plain(bags) then return nil end
+    if type(bags) == "number" then have = have + bags end
+    return have, cap
+end
+
+-- At the most you may have: none to loot, nothing to remind.
+local function realCapped()
+    local have, cap = realTotal()
+    return have ~= nil and cap ~= nil and have >= cap
+end
+
+-- The server time of the last daily reset: a boss has a Real again from then.
+local function dayStart()
+    local now = serverNow()
+    local left = call(C_DateAndTime and C_DateAndTime.GetSecondsUntilDailyReset)
+    if not (plain(left) and type(left) == "number") then left = call(rawget(_G, "GetQuestResetTime")) end
+    if plain(left) and type(left) == "number" and left > 0 and left <= 86400 then return now + left - 86400 end
+    return now - now % 86400
+end
+
+local function lootedToday(boss)
+    return (cdb.reals[boss] or 0) >= dayStart()
+end
+
+-- How many bosses gave you their Real today.
+local function realsToday()
+    local n, since = 0, dayStart()
+    for _, at in pairs(cdb.reals) do
+        if type(at) == "number" and at >= since then n = n + 1 end
+    end
+    return n
+end
+ns.RealsToday = realsToday
+
+function ns.RealIcon()
+    local t = call(getItemIcon, REAL.item)
+    if plain(t) and t then return t end
+    return "Interface\\Icons\\INV_Misc_Coin_16"
+end
+
+-- The bosses killed whose Real hasn't come yet, oldest first: { boss, at = GetTime(), key }. Kept through a death
+-- and a run back in; gone in another dungeon, once looted, or REAL_KEEP after the kill.
+local realKills = {}
+local realMap -- the dungeon they are in
+local realLast -- the Reals you had at the last look; nil when the game hides them
+
+-- A Real came: it is the last boss killed's (you loot the boss you just killed).
+local function realLooted()
+    local k = table.remove(realKills)
+    if not k then return end
+    cdb.reals[k.boss] = serverNow()
+    dismissed[k.key] = nil
+    queueRefresh()
+end
+
+-- Looks at how many Reals you have: more than at the last look is a Real looted.
+local function realCheck()
+    local total = realTotal()
+    if total and realLast and total > realLast then realLooted() end
+    realLast = total
+end
+
+-- A chat line that you got a Real (the game says it as currency, or as an item you loot).
+local SELF_LOOT = { "LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF",
+    "LOOT_ITEM_PUSHED_SELF_MULTIPLE" }
+local function ownRealLine(event, text)
+    if not (plain(text) and type(text) == "string") then return false end
+    if not (text:find("currency:" .. REAL.currency .. "[:|]") or text:find("item:" .. REAL.item .. "[:|]")) then
+        return false
+    end
+    if event == "CHAT_MSG_CURRENCY" then return true end -- only yours
+    for _, key in ipairs(SELF_LOOT) do -- "You receive loot: ...", not another player's
+        local f = rawget(_G, key)
+        local prefix = type(f) == "string" and f:match("^(.-)%%")
+        if prefix and prefix ~= "" and text:sub(1, #prefix) == prefix then return true end
+    end
+    return false
+end
+
+-- ENCOUNTER_END: a boss with a Real for you today died.
+local function bossDied(id, success)
+    if not (plain(id) and plain(success)) or type(id) ~= "number" then return end
+    local boss = REAL.bosses[id]
+    if not boss or not (success == 1 or success == true) then return end
+    realCheck() -- the count before you loot it
+    local mapID = currentInstance()
+    if mapID ~= realMap then wipe(realKills) end
+    realMap = mapID
+    if lootedToday(boss) then return end
+    -- a new kill (the next day): reminded again, even if the last one was closed with the X
+    for i = #realKills, 1, -1 do
+        if realKills[i].boss == boss then table.remove(realKills, i) end
+    end
+    local key = "real:" .. boss
+    dismissed[key] = nil
+    realKills[#realKills + 1] = { boss = boss, at = GetTime(), key = key }
+    C_Timer.After(REAL_WAIT + 0.1, refresh)
+    C_Timer.After(REAL_KEEP + 0.1, refresh)
+end
+
+-- The Real reminders due now: { real = true, boss, item, key } each.
+local function realsDue(list)
+    local now = GetTime()
+    for i = #realKills, 1, -1 do
+        local k = realKills[i]
+        if now - k.at > REAL_KEEP or lootedToday(k.boss) then table.remove(realKills, i) end
+    end
+    if db.skip.reals or realCapped() then return end
+    for _, k in ipairs(realKills) do
+        if now - k.at >= REAL_WAIT and not dismissed[k.key] then
+            list[#list + 1] = { real = true, boss = k.boss, item = REAL.item, key = k.key }
+        end
+    end
+end
+
 ------------------------------------------------------------------------------------------------ what is due
 
 local function firstInBags(r)
@@ -291,15 +480,19 @@ local function due()
             if item then list[#list + 1] = { r = r, item = item } end
         end
     end
+    realsDue(list)
     return list
 end
 ns.due = due
 
--- The test: every reminder turned on, with the item you carry (or its first item).
+-- The test: every reminder turned on, with the item you carry (or its first item), and a Real from Magmus.
 local function testList()
     local list = {}
     for _, r in ipairs(REMINDERS) do
         if not db.skip[r.key] then list[#list + 1] = { r = r, item = firstInBags(r) or r.items[1] } end
+    end
+    if not db.skip.reals then
+        list[#list + 1] = { real = true, boss = "Magmus", item = REAL.item, key = "real:test" }
     end
     return list
 end
@@ -352,6 +545,10 @@ local function playSound()
 end
 
 local function chatLine(d)
+    if d.real then
+        say(("|cffffffffloot the Real from %s|r (%s)."):format(d.boss, REAL.name))
+        return
+    end
     say(("|cffffffff%s %s|r (%s)."):format(d.r.action == "equip" and "put on" or "use", itemName(d.item, d.r),
         repOf(d.r, d.item)))
 end
@@ -360,8 +557,9 @@ end
 local function tell(list)
     local now, fresh = {}, {}
     for _, d in ipairs(list) do
-        now[d.r.key] = true
-        if not told[d.r.key] then fresh[#fresh + 1] = d end
+        local key = d.key or d.r.key
+        now[key] = true
+        if not told[key] then fresh[#fresh + 1] = d end
     end
     told = now
     if #fresh == 0 then return end
@@ -437,13 +635,12 @@ local function buildFrame()
     end
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOP", 0, -12)
-    title:SetText("Reputation reminder")
+    title:SetText("Rep Reminder")
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", 0, 0)
     close:SetScript("OnClick", dismissShown)
-    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("BOTTOM", 0, 9)
-    hint:SetText("Click the icon. Drag the window to move it.")
     placeFrame()
     f:Hide()
 end
@@ -497,21 +694,34 @@ end
 
 -- Out of combat only: the rows for the list.
 local function layout(list)
+    local anyItem = false
     for i, d in ipairs(list) do
         local row = getRow(i)
         local b = row.button
-        if b.itemID ~= d.item then
-            b:SetAttribute("item", "item:" .. d.item)
-            b.itemID = d.item
+        -- an item's icon uses it; a Real's icon does nothing (you loot the boss)
+        local uses = not d.real
+        if b.itemID ~= d.item or b.uses ~= uses then
+            b:SetAttribute("type", uses and "item" or nil)
+            b:SetAttribute("item", uses and ("item:" .. d.item) or nil)
+            b.itemID, b.uses = d.item, uses
         end
-        b.icon:SetTexture(itemIcon(d.item))
-        row.name:SetText((d.r.action == "equip" and "Put on %s" or "Use %s"):format(itemName(d.item, d.r)))
-        row.why:SetText(d.r.why:format(repOf(d.r, d.item)))
-        row.key, row.shown = d.r.key, true
+        if d.real then
+            b.icon:SetTexture(ns.RealIcon())
+            row.name:SetText(("Loot the Real from %s"):format(d.boss))
+            row.why:SetText(("%s: once a day from this boss. You trade them in Booty Bay."):format(REAL.name))
+        else
+            anyItem = true
+            b.icon:SetTexture(itemIcon(d.item))
+            row.name:SetText((d.r.action == "equip" and "Put on %s" or "Use %s"):format(itemName(d.item, d.r)))
+            row.why:SetText(d.r.why:format(repOf(d.r, d.item)))
+        end
+        row.key, row.shown = d.key or d.r.key, true
         b:Show()
         row.name:Show()
         row.why:Show()
     end
+    hint:SetText(anyItem and "Click the icon. Drag the window to move it."
+        or "Loot the boss. Drag the window to move it.")
     for i = #list + 1, #rows do
         local row = rows[i]
         row.key, row.shown = nil, false
@@ -656,6 +866,10 @@ events:RegisterEvent("PLAYER_ALIVE")
 events:RegisterEvent("PLAYER_UNGHOST")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("ENCOUNTER_END")
+events:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
+events:RegisterEvent("CHAT_MSG_CURRENCY")
+events:RegisterEvent("CHAT_MSG_LOOT")
 if events.RegisterUnitEvent then
     events:RegisterUnitEvent("UNIT_AURA", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -680,10 +894,17 @@ local function loadSettings()
     if not WHERE_TEXT[db.lastWhere] or db.lastWhere == "none" then db.lastWhere = DEFAULTS.lastWhere end
     if type(db.skip) ~= "table" then db.skip = {} end
     if type(cdb.buffUntil) ~= "table" then cdb.buffUntil = {} end
+    if type(cdb.reals) ~= "table" then cdb.reals = {} end
+    -- the Reals from before yesterday matter no more
+    local old = dayStart() - 86400
+    for boss, at in pairs(cdb.reals) do
+        if type(at) ~= "number" or at < old then cdb.reals[boss] = nil end
+    end
     ns.db, ns.cdb = db, cdb
 end
 
-events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
+events:SetScript("OnEvent", function(_, event, ...)
+    local arg1, _, arg3 = ...
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         loadSettings()
@@ -693,7 +914,11 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
         -- Each way into a dungeon is a new entry: closed reminders come back. Checked now and again a moment later,
         -- when the game has settled after the loading screen.
         testing = false
-        if currentInstance() then wipe(dismissed) end
+        local mapID = currentInstance()
+        if mapID then wipe(dismissed) end
+        -- another dungeon: its bosses are not the ones killed (a run back in after a death keeps them)
+        if mapID and mapID ~= realMap then wipe(realKills) end
+        realCheck()
         refresh()
         C_Timer.After(2, refresh)
     elseif event == "PLAYER_DEAD" then
@@ -720,6 +945,17 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if frame and frame:IsShown() then frame:SetAlpha(1) end
         if pending then refresh() end
+    elseif event == "ENCOUNTER_END" then
+        local id, _, _, _, success = ...
+        bossDied(id, success)
+    elseif event == "CURRENCY_DISPLAY_UPDATE" then
+        realCheck()
+    elseif event == "CHAT_MSG_CURRENCY" or event == "CHAT_MSG_LOOT" then
+        -- only where the game hides how many you have: else the count tells it
+        if ownRealLine(event, arg1) and realTotal() == nil then realLooted() end
+    elseif event == "BAG_UPDATE_DELAYED" then
+        realCheck()
+        queueRefresh()
     else
         queueRefresh()
     end
@@ -741,6 +977,14 @@ local function status()
             text = state and ("Magical Awareness " .. ns.AwarenessText() .. ".") or "not carried."
         end
         say(name .. ": " .. text)
+    end
+    if db.skip.reals then
+        say(REAL.name .. ": turned off.")
+    else
+        local _, cap = realTotal()
+        say(("%s: looted from %d boss(es) today%s. A boss you don't loot is reminded %d s after it dies.")
+            :format(REAL.name, realsToday(), realCapped() and (", and you have the most you may (" .. cap .. ")") or "",
+                REAL_WAIT))
     end
 end
 

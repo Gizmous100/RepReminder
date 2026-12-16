@@ -72,7 +72,7 @@ local function ShowTooltip(owner, drag)
     local db = ns.db
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:SetText("Rep Reminder")
-    GameTooltip:AddLine("Reputation items in dungeons", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Reputation items and bosses' Reals in dungeons", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(" ")
     if db.where == "none" then
         GameTooltip:AddDoubleLine("Reminders", "off", 0.85, 0.85, 0.85, 1, 0.36, 0.36)
@@ -93,6 +93,12 @@ local function ShowTooltip(owner, drag)
         GameTooltip:AddDoubleLine(name, text, 0.85, 0.85, 0.85, cr, cg, cb)
     end
     GameTooltip:AddLine("Magical Awareness: " .. ns.AwarenessText(), 0.85, 0.85, 0.85)
+    if db.skip.reals then
+        GameTooltip:AddDoubleLine(ns.REAL.name, "turned off", 0.85, 0.85, 0.85, 1, 0.36, 0.36)
+    else
+        GameTooltip:AddDoubleLine(ns.REAL.name, ("from %d boss(es) today"):format(ns.RealsToday()),
+            0.85, 0.85, 0.85, 1, 1, 1)
+    end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Left-click: settings", 0.6, 0.6, 0.6)
     GameTooltip:AddLine("Right-click: reminders off/on", 0.6, 0.6, 0.6)

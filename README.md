@@ -2,7 +2,7 @@
 
 # Rep Reminder
 
-A World of Warcraft addon (WoW Forever). When you enter a dungeon, it reminds you to use the item that lets you gain reputation there. You choose where: a window in the middle of the screen, a line in the chat, both, or nowhere. Click the item's icon in the window to use it. The window goes away once it is done.
+A World of Warcraft addon (WoW Forever). When you enter a dungeon, it reminds you to use the item that lets you gain reputation there. After a boss dies, it reminds you to loot its Tarnished Undermine Real. You choose where: a window in the middle of the screen, a line in the chat, both, or nowhere. Click the item's icon in the window to use it. The window goes away once it is done.
 
 Type `/reprem` in game, or click the minimap button.
 
@@ -25,9 +25,17 @@ You only get a reminder for an item that is in your bags. Each one can be turned
 
 No other WoW Forever item works like these (checked in December 2026). Items you only turn in, like Scourgestones or Blackmaw Pouches, drop without anything to use or wear.
 
+### The Tarnished Undermine Real
+
+In the dungeons from Sunken Temple on, each boss has a **Tarnished Undermine Real** for you once a day, in its corpse. You trade them in Booty Bay. If such a boss dies and no Real comes in 20 seconds, you are reminded to loot it, with the boss's name. The reminder goes once the Real comes, with the X, or 10 minutes after the kill. Nothing is said for a boss you looted today, or when you have the most Reals you may.
+
+- The bosses are known by the fight's ID, which the game doesn't hide in dungeons. The list follows ForeverDungeonJournal: every boss of Sunken Temple, Blackrock Depths, Blackrock Spire, Dire Maul, Scholomance and Stratholme, but the ones it found give none (most of Blackrock Depths' first half, the guards of Dire Maul North...). Also Blackmaw Hold and Shaper's Terrace, where no loot table shows the Real yet.
+- A boss with no fight ID (Pusillin, Ezra Grimm) gets no reminder.
+- A Real that comes is counted for the last boss you killed.
+
 ## Settings
 
-- **What to remind you of:** a check box for each item group. Under it: the reputation, where it counts, and whether the item is in your bags or worn.
+- **What to remind you of:** a check box for each item group. Under it: the reputation, where it counts, and whether the item is in your bags or worn. Then one for the Real, with how many bosses gave you theirs today.
 - **Where to remind you:** the middle of the screen and the chat, the middle of the screen only, the chat only, or nowhere (off).
 - **Sound** with the reminder (the raid warning sound).
 - **Minimap button.** Left-click: the settings. Right-click: reminders off, and again back on. Drag: move it round the map. It is also in the game's addon menu.
@@ -36,7 +44,7 @@ No other WoW Forever item works like these (checked in December 2026). Items you
 ## How it works
 
 - **Each time you enter** a dungeon or raid it checks. It tells you once for each item, not again while it waits.
-- **The icon is a button.** Clicking it uses the item. A trinket goes on as with a right-click in your bags.
+- **The icon is a button.** Clicking it uses the item. A trinket goes on as with a right-click in your bags. A Real's icon does nothing: you loot the boss.
 - **The X closes the window** until you enter again. It also comes back after a death or when the buff runs out.
 - **In a fight** the game does not let addons show or hide a window with a button. The window fades, and a new reminder waits until the fight is over.
 - **In dungeons the game hides your buffs from addons.** So the addon keeps the buff's end time itself: read outside, set when you use the item, cleared when you die. If it doesn't know, it reminds you. One click too many is better than a run without the buff.

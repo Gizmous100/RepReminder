@@ -38,6 +38,9 @@ local function resetState()
     S.combat = false
     S.secretSpellIDs = false
     S.sounds = 0
+    S.reals, S.realCap = 0, 165 -- Tarnished Undermine Reals: how many you have, the most you may
+    S.realsSecret = false
+    S.resetAt = S.server + 36000 -- a daily reset (and one each 24 h from it)
 end
 resetState()
 
@@ -78,6 +81,20 @@ C_UnitAuras = {
     end,
 }
 C_Secrets = { ShouldAurasBeSecret = function() return S.aurasSecret end }
+C_CurrencyInfo = {
+    GetCurrencyInfo = function(id)
+        if id ~= 3469 then return nil end
+        if S.realsSecret then return SECRET end
+        return { quantity = S.reals, maxQuantity = S.realCap }
+    end,
+}
+C_DateAndTime = {
+    GetSecondsUntilDailyReset = function()
+        local left = (S.resetAt - S.server) % 86400
+        return left == 0 and 86400 or left
+    end,
+}
+LOOT_ITEM_SELF = "You receive loot: %s."
 
 local timers = {}
 C_Timer = { After = function(sec, fn) timers[#timers + 1] = { at = S.time + sec, fn = fn } end }
@@ -406,7 +423,7 @@ check(not shown(), "nothing carried: no window")
 local sounds = S.sounds
 printed = {}
 SlashCmdList.REPREMINDER("test")
-check(shown() and rowsShown() == 2, "test shows every reminder")
+check(shown() and rowsShown() == 3, "test shows every reminder: two items and a Real")
 check(S.sounds == sounds + 1 and logHas("put on Seal of the Dawn"), "test: the sound and the chat lines")
 SlashCmdList.REPREMINDER("test")
 check(not shown(), "test again hides it")
@@ -463,7 +480,7 @@ S.bags[SEAL] = 1
 reenter(329)
 check(shown() and rowsShown() == 1 and button(1).attrs.item == "item:" .. SEAL, "only the seal in Stratholme")
 SlashCmdList.REPREMINDER("test")
-check(rowsShown() == 1, "the test leaves out what is turned off")
+check(rowsShown() == 2, "the test leaves out what is turned off")
 SlashCmdList.REPREMINDER("test")
 ns.SetReminder("awareness", true)
 check(rowsShown() == 2, "turned back on: two rows")
@@ -489,29 +506,33 @@ local boxes = {}
 for _, f in ipairs(frames) do
     if f.template == "UICheckButtonTemplate" then boxes[#boxes + 1] = f end
 end
-check(#boxes == 8, "8 check boxes (2 items, 4 places, sound, minimap): " .. #boxes)
+check(#boxes == 9, "9 check boxes (2 items, the Real, 4 places, sound, minimap): " .. #boxes)
 local function click(i)
     local cb = boxes[i]
     cb:SetChecked(not cb:GetChecked())
     cb.scripts.OnClick(cb)
 end
-check(boxes[1]:GetChecked() and boxes[2]:GetChecked(), "both items on")
-check(boxes[5]:GetChecked() and not boxes[3]:GetChecked(), "chat only checked")
+check(boxes[1]:GetChecked() and boxes[2]:GetChecked() and boxes[3]:GetChecked(), "both items and the Real on")
+check(boxes[6]:GetChecked() and not boxes[4]:GetChecked(), "chat only checked")
 click(2)
 check(RepReminderDB.skip.dawn == true and not boxes[2]:GetChecked(), "the seal's box turns it off")
 click(2)
 check(RepReminderDB.skip.dawn == nil, "and on")
 click(3)
-check(RepReminderDB.where == "both" and boxes[3]:GetChecked() and not boxes[5]:GetChecked(), "a place picked")
-click(6)
-check(RepReminderDB.where == "none" and not shown(), "nowhere picked: off")
+check(RepReminderDB.skip.reals == true, "the Real's box turns it off")
 click(3)
+check(RepReminderDB.skip.reals == nil, "and on")
+click(4)
+check(RepReminderDB.where == "both" and boxes[4]:GetChecked() and not boxes[6]:GetChecked(), "a place picked")
 click(7)
+check(RepReminderDB.where == "none" and not shown(), "nowhere picked: off")
+click(4)
+click(8)
 check(RepReminderDB.sound == false, "the sound box")
-click(7)
 click(8)
+click(9)
 check(RepReminderDB.minimapHide == true and not mm:IsShown(), "the minimap box hides the button")
-click(8)
+click(9)
 check(mm:IsShown(), "and shows it")
 check(boxes[1].Text.text and boxes[1].Text.text:find("Elemental Attractor", 1, true), "the attractor's label")
 
@@ -536,6 +557,131 @@ S.bags[ATTRACTOR], S.bags[CENSER] = 1, 0
 reenter(329)
 check(logHas("use Elemental Attractor|r (Earthen Ring)") and logHas("put on Seal of the Dawn|r (Argent Dawn)"),
     "the attractor names the Earthen Ring, the seal the Argent Dawn")
+
+-- 20. The Real: a boss that has one dies, and none came in 20 s: a reminder. Looted: it goes, not again that day.
+local MAGMUS, ROCCOR, INCENDIUS, RATTLEGORE, GANDLING = 244, 228, 232, 2811, 2801
+local function bossDies(id, success)
+    fire("ENCOUNTER_END", id, "Boss", 1, 5, success == nil and 1 or success)
+end
+local function lootReal()
+    S.reals = S.reals + 1
+    fire("CURRENCY_DISPLAY_UPDATE", 3469, S.reals, 1)
+end
+local function rowText(text)
+    if not shown() then return false end
+    for _, o in ipairs(objects) do
+        if o.shown and type(o.text) == "string" and o.text:find(text, 1, true) then return true end
+    end
+    return false
+end
+local function toReset() advance((S.resetAt - S.server) % 86400 + 1) end
+S.bags, S.worn = {}, {}
+ns.SetWhere("both")
+reenter(230) -- Blackrock Depths
+check(not shown(), "nothing carried, no boss down: no window")
+bossDies(MAGMUS)
+advance(10)
+check(not shown(), "no reminder while you may still loot it")
+advance(11)
+check(shown() and rowsShown() == 1 and rowText("Loot the Real from Magmus"), "a reminder 20 s after Magmus died")
+check(button(1).attrs.type == nil and button(1).attrs.item == nil, "the Real's icon uses no item")
+check(logHas("loot the Real from Magmus") and S.sounds == sounds + 1, "a chat line and the sound")
+lootReal()
+advance(1)
+check(not shown(), "looted: the reminder goes")
+check(RepReminderCharDB.reals.Magmus ~= nil, "Magmus kept as looted today")
+bossDies(MAGMUS)
+advance(25)
+check(not shown(), "Magmus again the same day: no Real there, no reminder")
+
+-- 21. No Real: a boss without one, a fight lost, an encounter ID the game hides.
+bossDies(ROCCOR)
+bossDies(INCENDIUS, 0)
+bossDies(SECRET)
+fire("ENCOUNTER_END", INCENDIUS, "Lord Incendius", 1, 5, SECRET)
+advance(25)
+check(not shown(), "nothing for those")
+
+-- 22. Looted before the 20 s: never shown. Two bosses down, the second looted: the first is reminded.
+bossDies(INCENDIUS)
+advance(5)
+lootReal()
+advance(20)
+check(not shown(), "looted at once: no reminder")
+toReset() -- the next day
+bossDies(INCENDIUS)
+advance(2)
+bossDies(MAGMUS)
+advance(2)
+lootReal()
+advance(20)
+check(shown() and rowsShown() == 1 and rowText("Loot the Real from Lord Incendius"),
+    "the next day: Magmus looted, Lord Incendius reminded")
+
+-- 23. The X closes it; it stays closed. Gone REAL_KEEP (10 min) after the kill anyway.
+closeX.scripts.OnClick(closeX)
+advance(1)
+check(not shown(), "the X closes the Real reminder")
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(not shown(), "it stays closed")
+toReset()
+bossDies(INCENDIUS)
+advance(21)
+check(shown(), "shown again for a new kill")
+advance(600)
+check(not shown(), "gone 10 minutes after the kill")
+
+-- 24. Turned off; at the most you may have; in a fight; another dungeon.
+toReset()
+ns.SetReminder("reals", false)
+bossDies(MAGMUS)
+advance(21)
+check(not shown(), "turned off: nothing")
+ns.SetReminder("reals", true)
+check(shown() and rowText("Loot the Real from Magmus"), "turned back on: the boss is reminded")
+S.reals = S.realCap
+fire("CURRENCY_DISPLAY_UPDATE", 3469, S.reals, 0)
+advance(1)
+check(not shown(), "at the most you may have: no reminder")
+S.reals = 10
+toReset()
+blocked = {}
+S.combat = true
+bossDies(INCENDIUS)
+advance(21)
+check(not shown() and #blocked == 0, "in a fight: waits, nothing protected touched")
+S.combat = false
+fire("PLAYER_REGEN_ENABLED")
+check(shown() and rowText("Loot the Real from Lord Incendius"), "after the fight: shown")
+leave()
+enter(289) -- Scholomance
+advance(21)
+check(not shown(), "another dungeon: the bosses of the last one are not reminded")
+
+-- 25. Where the game hides the count: your own loot line tells it, another player's doesn't.
+S.realsSecret = true
+bossDies(RATTLEGORE)
+advance(21)
+check(shown() and rowText("Loot the Real from Rattlegore"), "count hidden: reminded")
+fire("CHAT_MSG_LOOT", "Bob receives loot: |cffffffff|Hitem:226404::::|h[Tarnished Undermine Real]|h|r.")
+advance(1)
+check(shown(), "another player's Real changes nothing")
+fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:226404::::|h[Tarnished Undermine Real]|h|r.")
+advance(1)
+check(not shown(), "your loot line: looted")
+bossDies(GANDLING)
+advance(21)
+check(shown(), "Gandling reminded")
+fire("CHAT_MSG_CURRENCY", "You receive currency: |cffffffff|Hcurrency:3469:1|h[Tarnished Undermine Real]|h|r x1.")
+advance(1)
+check(not shown(), "the currency line: looted")
+S.realsSecret = false
+
+-- 26. /reprem status tells the Reals today.
+printed = {}
+SlashCmdList.REPREMINDER("status")
+check(logHas("Tarnished Undermine Real: looted from 2 boss(es) today"), "status counts the bosses looted today")
 
 realPrint(("%d checks, %d failed"):format(checks, failures))
 exit(failures == 0 and 0 or 1)

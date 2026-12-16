@@ -187,9 +187,10 @@ local function Create()
     local ROW = 28
 
     Section("WHAT TO REMIND YOU OF", "Only an item in your bags is reminded. When you already did it (the buff is up, "
-        .. "the trinket is on), nothing is said.")
+        .. "the trinket is on), nothing is said. The Real: when a boss that has one for you today died and you "
+        .. "didn't loot it.")
     CardStart()
-    for i, r in ipairs(ns.REMINDERS) do
+    for _, r in ipairs(ns.REMINDERS) do
         local icons, names = {}, {}
         for j, id in ipairs(r.items) do
             icons[#icons + 1] = IconText(id)
@@ -212,12 +213,25 @@ local function Create()
             local rep = item and ns.RepOf(r, item) or ns.RepsText(r)
             return ("%s   ·   %s   ·   %s"):format(rep, r.place, s)
         end)
-        y = y + (i < #ns.REMINDERS and 26 or 16)
+        y = y + 26
     end
+    -- the Real: no item to carry, a boss to loot
+    local REAL = ns.REAL
+    MakeCheck(28, y, ("|T%s:16:16:0:0:64:64:5:59:5:59|t  |cffffffff%s|r"):format(tostring(ns.RealIcon()), REAL.name),
+        { REAL.name, ("Loot it from the boss.\n\nIn the dungeons from Sunken Temple on, each boss has one for you once "
+            .. "a day. If a boss with one dies and no Real comes in %d seconds, you are reminded to loot it. You trade "
+            .. "them in Booty Bay."):format(ns.REAL_WAIT) },
+        function() return not ns.db.skip.reals end, function(v) ns.SetReminder("reals", v) end)
+    y = y + 24
+    MakeNote(56, y, function()
+        return ("Once a day from each boss   ·   Sunken Temple and up   ·   %slooted from %d today|r")
+            :format(GREEN, ns.RealsToday())
+    end)
+    y = y + 16
     CardEnd()
 
     Section("WHERE TO REMIND YOU", "Each time you come into a dungeon or raid with something to do, after a death, "
-        .. "and when the buff runs out.")
+        .. "when the buff runs out, and after a boss whose Real you leave.")
     CardStart()
     local WHERE_TIPS = {
         both = "The window in the middle of the screen, and a line in the chat.",
@@ -252,8 +266,8 @@ local function Create()
     local testBtn = MakeButton(f, "Test", 90, function() ns.Test() end)
     testBtn:SetPoint("TOPRIGHT", -16, -(y - 4))
     testBtn:SetScript("OnEnter", function(self)
-        Tip(self, "Test", "Shows a reminder now, as set above, with every item turned on. Click again to hide the "
-            .. "window.")
+        Tip(self, "Test", "Shows a reminder now, as set above, with everything turned on (the Real: from Magmus). "
+            .. "Click again to hide the window.")
     end)
     testBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local resetBtn = MakeButton(f, "Window to the middle", 170, function() ns.ResetPosition() end)
