@@ -67,7 +67,7 @@ In the dungeons from Sunken Temple on, each boss has a **Tarnished Undermine Rea
 
 ## Releases
 
-A tag such as `v1.2.0` builds the zip and publishes it as a GitHub release (`.github/workflows/release.yml`, with the BigWigs packager). The tag must match `## Version:` in `RepReminder.toc`, and `CHANGELOG.md` needs a `## 1.2.0` section. The zip also goes to CurseForge (project 1865488) as a WoW Forever file, when the repository has a `CF_API_TOKEN` secret.
+A tag such as `v1.3.0` builds the zip and publishes it as a GitHub release (`.github/workflows/release.yml`, with the BigWigs packager). The tag must match `## Version:` in `RepReminder.toc`, and `CHANGELOG.md` needs a `## 1.3.0` section. The zip also goes to CurseForge (project 1865488) as a WoW Forever file, when the repository has a `CF_API_TOKEN` secret.
 
 *Actions → Release → Run workflow* only builds the zip, as a downloadable artifact, without publishing anything.
 

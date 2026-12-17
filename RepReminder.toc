@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cffffd100Rep Reminder|r
 ## Notes: In a dungeon, reminds you to use the item that lets you gain reputation there (Elemental Attractor, Arcane Censer, Seal of the Dawn...), to wear a Dawn trinket in Scourge lands and take it off elsewhere (outside too), and to loot a boss's Tarnished Undermine Real: in the middle of the screen, in the chat, or both. /reprem
-## Version: 1.2.0
+## Version: 1.3.0
 ## X-License: MIT
 ## X-Curse-Project-ID: 1865488
 ## SavedVariables: RepReminderDB
