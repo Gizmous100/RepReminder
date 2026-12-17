@@ -31,6 +31,9 @@ local function resetState()
     S.inside, S.kind, S.mapID = false, "none", 0
     S.bags = {}              -- itemID -> count
     S.worn = {}              -- itemID -> true
+    S.slots = {}             -- inventory slot -> itemID (the trinket slots: 13, 14)
+    S.free = { [0] = 16 }    -- bag -> free slots
+    S.cursor, S.putIn = nil, nil
     S.auras = {}             -- spellID -> { expirationTime = }
     S.aurasSecret = false
     S.cooldowns = {}         -- itemID -> { start, duration }
@@ -71,7 +74,23 @@ C_Container = {
         if c then return c[1], c[2], 1 end
         return 0, 0, 1
     end,
+    GetContainerNumFreeSlots = function(bag) return S.free[bag] or 0, 0 end,
+    ContainerIDToInventoryID = function(bag) return 30 + bag end,
 }
+GetInventoryItemID = function(_, slot) return S.slots[slot] end
+PickupInventoryItem = function(slot) S.cursor, S.cursorFrom = S.slots[slot], slot end
+-- The item on the cursor, taken from its slot, into a bag (0: the backpack, else the bag's inventory slot).
+local function putAway(where)
+    local id = S.cursor
+    if not id then return end
+    S.slots[S.cursorFrom], S.worn[id] = nil, nil
+    S.bags[id] = (S.bags[id] or 0) + 1
+    S.cursor, S.putIn = nil, where
+end
+PutItemInBackpack = function() putAway(0) end
+PutItemInBag = function(inv) putAway(inv) end
+CursorHasItem = function() return S.cursor ~= nil end
+ClearCursor = function() S.cursor = nil end
 C_UnitAuras = {
     GetPlayerAuraBySpellID = function(id)
         if S.aurasSecret then return SECRET end
@@ -423,7 +442,7 @@ check(not shown(), "nothing carried: no window")
 local sounds = S.sounds
 printed = {}
 SlashCmdList.REPREMINDER("test")
-check(shown() and rowsShown() == 3, "test shows every reminder: two items and a Real")
+check(shown() and rowsShown() == 4, "test shows every reminder: two items, the trinket off, and a Real")
 check(S.sounds == sounds + 1 and logHas("put on Seal of the Dawn"), "test: the sound and the chat lines")
 SlashCmdList.REPREMINDER("test")
 check(not shown(), "test again hides it")
@@ -480,7 +499,7 @@ S.bags[SEAL] = 1
 reenter(329)
 check(shown() and rowsShown() == 1 and button(1).attrs.item == "item:" .. SEAL, "only the seal in Stratholme")
 SlashCmdList.REPREMINDER("test")
-check(rowsShown() == 2, "the test leaves out what is turned off")
+check(rowsShown() == 3, "the test leaves out what is turned off")
 SlashCmdList.REPREMINDER("test")
 ns.SetReminder("awareness", true)
 check(rowsShown() == 2, "turned back on: two rows")
@@ -506,35 +525,42 @@ local boxes = {}
 for _, f in ipairs(frames) do
     if f.template == "UICheckButtonTemplate" then boxes[#boxes + 1] = f end
 end
-check(#boxes == 9, "9 check boxes (2 items, the Real, 4 places, sound, minimap): " .. #boxes)
+check(#boxes == 10, "10 check boxes (2 items, the trinket off, the Real, 4 places, sound, minimap): " .. #boxes)
 local function click(i)
     local cb = boxes[i]
     cb:SetChecked(not cb:GetChecked())
     cb.scripts.OnClick(cb)
 end
-check(boxes[1]:GetChecked() and boxes[2]:GetChecked() and boxes[3]:GetChecked(), "both items and the Real on")
-check(boxes[6]:GetChecked() and not boxes[4]:GetChecked(), "chat only checked")
+check(boxes[1]:GetChecked() and boxes[2]:GetChecked() and boxes[3]:GetChecked() and boxes[4]:GetChecked(),
+    "both items, the trinket off and the Real on")
+check(boxes[7]:GetChecked() and not boxes[5]:GetChecked(), "chat only checked")
 click(2)
 check(RepReminderDB.skip.dawn == true and not boxes[2]:GetChecked(), "the seal's box turns it off")
 click(2)
 check(RepReminderDB.skip.dawn == nil, "and on")
 click(3)
-check(RepReminderDB.skip.reals == true, "the Real's box turns it off")
+check(RepReminderDB.skip.dawnOff == true, "the trinket-off box turns it off")
 click(3)
+check(RepReminderDB.skip.dawnOff == nil, "and on")
+click(4)
+check(RepReminderDB.skip.reals == true, "the Real's box turns it off")
+click(4)
 check(RepReminderDB.skip.reals == nil, "and on")
-click(4)
-check(RepReminderDB.where == "both" and boxes[4]:GetChecked() and not boxes[6]:GetChecked(), "a place picked")
-click(7)
+click(5)
+check(RepReminderDB.where == "both" and boxes[5]:GetChecked() and not boxes[7]:GetChecked(), "a place picked")
+click(8)
 check(RepReminderDB.where == "none" and not shown(), "nowhere picked: off")
-click(4)
-click(8)
+click(5)
+click(9)
 check(RepReminderDB.sound == false, "the sound box")
-click(8)
 click(9)
+click(10)
 check(RepReminderDB.minimapHide == true and not mm:IsShown(), "the minimap box hides the button")
-click(9)
+click(10)
 check(mm:IsShown(), "and shows it")
 check(boxes[1].Text.text and boxes[1].Text.text:find("Elemental Attractor", 1, true), "the attractor's label")
+check(boxes[3].Text.text and boxes[3].Text.text:find("Take the Dawn trinket off elsewhere", 1, true),
+    "the trinket-off label")
 
 -- 19. Each item names its own faction; no trinket reminder in Naxxramas (the Scourgestones are not there).
 S.bags[ATTRACTOR], S.bags[CENSER] = 0, 1
@@ -682,6 +708,115 @@ S.realsSecret = false
 printed = {}
 SlashCmdList.REPREMINDER("status")
 check(logHas("Tarnished Undermine Real: looted from 2 boss(es) today"), "status counts the bosses looted today")
+
+-- 27. A Dawn trinket worn where no Argent Dawn reputation comes: take it off. The last trinket you wore that is in your
+-- bags goes back on in its place; with none, the click takes it off into the bags.
+local HOJ, TALISMAN, MARK = 11815, 18820, 23206 -- Hand of Justice, Talisman of Ephemeral Power, Mark of the Champion
+local function wear(slot, id)
+    local old = S.slots[slot]
+    if old then S.worn[old], S.bags[old] = nil, (S.bags[old] or 0) + 1 end
+    S.slots[slot] = id
+    if id then S.worn[id], S.bags[id] = true, math.max(0, (S.bags[id] or 0) - 1) end
+    fire("PLAYER_EQUIPMENT_CHANGED", slot, id ~= nil)
+end
+S.bags = {}
+leave()
+S.slots[13], S.slots[14] = HOJ, TALISMAN
+S.worn[HOJ], S.worn[TALISMAN] = true, true
+fire("PLAYER_ENTERING_WORLD", false, false) -- the trinkets seen
+advance(5)
+check(RepReminderCharDB.trinketWorn[HOJ] and RepReminderCharDB.trinketWorn[TALISMAN], "the trinkets worn are kept")
+S.bags[SEAL] = 1
+wear(13, SEAL)
+check(RepReminderCharDB.trinketWorn[SEAL] == nil, "a Dawn trinket is not kept")
+reenter(329)
+check(not shown(), "Stratholme: the Seal stays on")
+reenter(533, "raid")
+check(not shown(), "Naxxramas: the Seal stays on")
+reenter(230)
+check(shown() and rowsShown() == 1 and rowText("Take off Seal of the Dawn"), "Blackrock Depths: take it off")
+check(rowText("Click to put item 11815 back on."), "it names the trinket that goes back")
+check(button(1).attrs.type == "macro" and button(1).attrs.macrotext == "/equipslot 13 item:" .. HOJ,
+    "the icon puts the Hand of Justice back in the Seal's slot")
+check(logHas("take off Seal of the Dawn|r (no Argent Dawn reputation here)"), "the chat line")
+wear(13, HOJ) -- what the icon does
+advance(1)
+check(not shown(), "the Hand of Justice back on: the reminder goes")
+
+-- Not only the one it took the place of: the Talisman taken off, and later the Commission put in the empty slot.
+wear(14, nil)
+advance(60)
+S.bags[COMMISSION] = 1
+wear(14, COMMISSION)
+advance(1)
+check(rowText("Take off Argent Dawn Commission") and rowText("Click to put item 18820 back on."),
+    "put on in an empty slot: the Talisman, worn last, goes back")
+check(button(1).attrs.macrotext == "/equipslot 14 item:" .. TALISMAN, "into the Commission's slot")
+
+-- Two in the bags: the one worn last. That one in the bank: the one before it.
+wear(14, TALISMAN)
+advance(5)
+S.bags[MARK] = 1
+wear(13, MARK) -- the Hand of Justice off
+advance(5)
+wear(14, COMMISSION) -- the Talisman off, later
+advance(1)
+check(button(1).attrs.macrotext == "/equipslot 14 item:" .. TALISMAN, "two in the bags: the one worn last")
+S.bags[TALISMAN] = 0
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(button(1).attrs.macrotext == "/equipslot 14 item:" .. HOJ, "that one in the bank: the one worn before it")
+
+-- None in the bags: the click takes it off, as the mouse button comes up, out of a fight.
+S.bags[HOJ] = 0
+fire("BAG_UPDATE_DELAYED")
+advance(1)
+check(shown() and rowText("Take off Argent Dawn Commission") and rowText("Click to take it off."),
+    "none in the bags: take it off")
+check(button(1).attrs.type == nil and button(1).attrs.macrotext == nil, "the icon uses nothing")
+local b1 = button(1)
+S.free = { [0] = 0, [1] = 3 }
+S.combat = true
+printed = {}
+b1.scripts.PostClick(b1, "LeftButton", false)
+check(S.slots[14] == COMMISSION and logHas("only out of a fight"), "in a fight: it stays on, and says so")
+S.combat = false
+b1.scripts.PostClick(b1, "LeftButton", true)
+check(S.slots[14] == COMMISSION, "the mouse button going down: nothing yet")
+b1.scripts.PostClick(b1, "LeftButton", false)
+check(S.slots[14] == nil and S.putIn == 31 and S.bags[COMMISSION] == 1, "taken off into the first bag with room")
+fire("PLAYER_EQUIPMENT_CHANGED", 14, false)
+advance(3)
+check(not shown(), "off: the reminder goes")
+wear(14, COMMISSION)
+advance(1)
+S.free = { [0] = 0 }
+printed = {}
+b1.scripts.PostClick(b1, "LeftButton", false)
+check(S.slots[14] == COMMISSION and S.cursor == nil and logHas("no room in your bags"),
+    "bags full: it stays on, and says so")
+
+-- Off in the settings; a dungeon the game doesn't name; /reprem status.
+ns.SetReminder("dawnOff", false)
+check(not shown(), "turned off: nothing")
+ns.SetReminder("dawnOff", true)
+check(shown(), "turned back on: shown")
+reenter(0)
+check(not shown(), "a dungeon the game doesn't name: nothing")
+printed = {}
+SlashCmdList.REPREMINDER("status")
+check(logHas("Take the Dawn trinket off elsewhere: on; Argent Dawn Commission is worn."), "status tells it")
+
+-- Only the last 10 trinkets are kept.
+for i = 1, 12 do
+    S.bags[60000 + i] = 1
+    wear(13, 60000 + i)
+    advance(1)
+end
+local kept = 0
+for _ in pairs(RepReminderCharDB.trinketWorn) do kept = kept + 1 end
+check(kept == 10 and RepReminderCharDB.trinketWorn[60012] and not RepReminderCharDB.trinketWorn[HOJ],
+    "the last 10 trinkets kept: " .. kept)
 
 realPrint(("%d checks, %d failed"):format(checks, failures))
 exit(failures == 0 and 0 or 1)

@@ -1,14 +1,17 @@
--- Rep Reminder: in a dungeon, reminds you to use (or put on) the item that lets you gain reputation there, and to loot
--- the Tarnished Undermine Real from a boss. As you choose: a window in the middle of the screen, whose icon is a button
--- that uses the item, a line in the chat, both, or nothing. UI.lua is the settings window, Minimap.lua the button on
--- the minimap.
+-- Rep Reminder: in a dungeon, reminds you to use (or put on) the item that lets you gain reputation there, to take off
+-- an Argent Dawn trinket where it is no use, and to loot the Tarnished Undermine Real from a boss. As you choose: a
+-- window in the middle of the screen, whose icon is a button that does it, a line in the chat, both, or nothing. UI.lua
+-- is the settings window, Minimap.lua the button on the minimap.
 local ADDON, ns = ...
 
 -- What to remind of.
--- action: "use" (an item that gives a buff) or "equip" (a trinket you wear for it).
+-- action: "use" (an item that gives a buff), "equip" (a trinket you wear for it) or "unequip" (a trinket to take off
+-- where it does nothing for you).
 -- items: best first. The first one in your bags is offered. names: shown until the game knows the item.
--- reps: the faction each item is for. why: what it does, %s the faction.
--- instances: the instance map IDs where it counts. None: every dungeon and raid. place: the same, in words.
+-- reps: the faction each item is for. why: what it does, %s the faction. label: its name in the settings, when not the
+-- items' names.
+-- instances: the instance map IDs where it counts. None: every dungeon and raid. notIn: the ones where it doesn't (an
+-- instance the game doesn't name is one of them). place: where, in words.
 -- No other WoW Forever item works like these (searched 2026-12-10: guides on Wowhead, Icy Veins, Method and
 -- others list only these two). Items you just turn in (Scourgestones, Blackmaw Pouches...) need no reminder.
 local REMINDERS = {
@@ -35,6 +38,21 @@ local REMINDERS = {
         instances = { [329] = true, [289] = true }, -- Stratholme, Scholomance
         place = "Stratholme and Scholomance",
         why = "The Scourge drop Scourgestones for the %s only while you wear it.",
+    },
+    {
+        key = "dawnOff",
+        action = "unequip",
+        -- The same trinkets, where they are no use: your own trinket back in their place.
+        items = { 13209, 19812, 12846 },
+        names = { "Seal of the Dawn", "Rune of the Dawn", "Argent Dawn Commission" },
+        reps = { "Argent Dawn", "Argent Dawn", "Argent Dawn" },
+        label = "Take the Dawn trinket off elsewhere",
+        -- Argent Dawn reputation there: Stratholme, Scholomance, and Naxxramas (its kills give it, and the seal and the
+        -- rune help against its undead).
+        notIn = { [329] = true, [289] = true, [533] = true },
+        place = "every other dungeon and raid",
+        why = "%s reputation comes only in Stratholme, Scholomance and Naxxramas. Elsewhere, the window's icon puts "
+            .. "back the last trinket you wore, or takes it off.",
     },
 }
 ns.REMINDERS = REMINDERS
@@ -124,8 +142,8 @@ for _, w in ipairs(WHERE) do WHERE_TEXT[w.key] = w.text end
 
 -- skip: the reminders turned off (by key). lastWhere: where it went before "none", for the minimap's right-click.
 local DEFAULTS = { where = "both", lastWhere = "both", sound = true, minimapHide = false, minimapAngle = 200 }
--- cdb.reals: [boss name] = server time its Real was looted.
-local db, cdb = DEFAULTS, { buffUntil = {}, reals = {} } -- the saved tables from ADDON_LOADED on
+-- cdb.reals: [boss name] = server time its Real was looted. cdb.trinketWorn: [item] = server time it was last worn.
+local db, cdb = DEFAULTS, { buffUntil = {}, reals = {}, trinketWorn = {} } -- the saved tables from ADDON_LOADED on
 ns.db = db
 -- Reminders closed with the X: not shown again until the next entry, a death, or the buff running out.
 local dismissed = {}
@@ -147,6 +165,8 @@ local isEquipped = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
 local getCooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
 local getItemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
 ---@diagnostic enable: deprecated
+local getFreeSlots = (C_Container and C_Container.GetContainerNumFreeSlots) or _G["GetContainerNumFreeSlots"]
+local bagInventorySlot = (C_Container and C_Container.ContainerIDToInventoryID) or _G["ContainerIDToInventoryID"]
 local getItemName = (C_Item and C_Item.GetItemNameByID) or GetItemInfo
 local getItemIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
 
@@ -451,9 +471,92 @@ local function anyWorn(r)
     return nil
 end
 
--- "worn" (equip reminders), "bags" or nil, and the item.
+-- The trinket slots. A Dawn trinket worn where it is no use: the last trinket you wore goes back on in its place, or it
+-- goes into the bags. Each trinket you wear (but the Dawn ones) is kept with the time it was last on, per character.
+local TRINKET_SLOTS = { 13, 14 }
+local TRINKETS_KEPT = 10
+local trinketIn = {} -- [slot] = the item seen there last
+
+local function inSlot(slot)
+    local id = call(GetInventoryItemID, "player", slot)
+    return (plain(id) and type(id) == "number") and id or nil
+end
+
+-- One of the trinkets a reminder says to take off.
+local function isOffTrinket(id)
+    for _, r in ipairs(REMINDERS) do
+        if r.action == "unequip" then
+            for _, x in ipairs(r.items) do
+                if x == id then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- The trinkets on now, and the ones just taken off: on until now. Only the last few are kept.
+local function trinketsChanged()
+    local now, worn = serverNow(), cdb.trinketWorn
+    for _, s in ipairs(TRINKET_SLOTS) do
+        local id, before = inSlot(s), trinketIn[s]
+        if before and before ~= id and not isOffTrinket(before) then worn[before] = now end
+        if id and not isOffTrinket(id) then worn[id] = now end
+        trinketIn[s] = id
+    end
+    while true do
+        local n, oldest = 0, nil
+        for id, at in pairs(worn) do
+            n = n + 1
+            if not oldest or at < worn[oldest] then oldest = id end
+        end
+        if n <= TRINKETS_KEPT then break end
+        worn[oldest] = nil
+    end
+end
+
+-- A worn trinket to take off: { r, item, slot, back = the last trinket you wore that is in your bags now }.
+local function offEntry(r, item)
+    local d = { r = r, item = item }
+    for _, s in ipairs(TRINKET_SLOTS) do
+        if inSlot(s) == item then d.slot = s end
+    end
+    if not d.slot then return d end
+    local last
+    for id, at in pairs(cdb.trinketWorn) do
+        if (not last or at > cdb.trinketWorn[last]) and itemCount(id) > 0 and not isWorn(id) then last = id end
+    end
+    d.back = last
+    return d
+end
+
+-- The icon's click with no trinket to put back, out of a fight: the one in that slot into the first bag with room.
+local function takeOff(slot, item)
+    if InCombatLockdown() then
+        say("trinkets change only out of a fight.")
+        return
+    end
+    if inSlot(slot) ~= item or not (PickupInventoryItem and PutItemInBackpack and PutItemInBag) then return end
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        local free, family = call(getFreeSlots, bag)
+        if plain(free) and plain(family) and type(free) == "number" and free > 0 and (family or 0) == 0 then
+            PickupInventoryItem(slot)
+            if bag == 0 then
+                PutItemInBackpack()
+            else
+                local inv = call(bagInventorySlot, bag)
+                if plain(inv) and type(inv) == "number" then PutItemInBag(inv) end
+            end
+            local held = call(CursorHasItem)
+            if plain(held) and held then ClearCursor() end -- not put away: back in its slot
+            return
+        end
+    end
+    say("no room in your bags to take it off.")
+end
+
+-- "worn" (equip and unequip reminders), "bags" or nil, and the item.
 function ns.ItemState(r)
-    if r.action == "equip" then
+    if r.action ~= "use" then
         local worn = anyWorn(r)
         if worn then return "worn", worn end
     end
@@ -468,15 +571,18 @@ local function due()
     local mapID = currentInstance()
     if not mapID or isDead() then return list end
     for _, r in ipairs(REMINDERS) do
-        if not db.skip[r.key] and not dismissed[r.key] and (not r.instances or r.instances[mapID]) then
+        if not db.skip[r.key] and not dismissed[r.key] and (not r.instances or r.instances[mapID])
+            and not (r.notIn and (mapID == 0 or r.notIn[mapID])) then
             local item
             if r.action == "equip" then
                 if not anyWorn(r) then item = firstInBags(r) end
+            elseif r.action == "unequip" then
+                item = anyWorn(r)
             else
                 item = firstInBags(r)
                 if item and buffUp(r) then item = nil end
             end
-            if item then list[#list + 1] = { r = r, item = item } end
+            if item then list[#list + 1] = r.action == "unequip" and offEntry(r, item) or { r = r, item = item } end
         end
     end
     realsDue(list)
@@ -488,7 +594,10 @@ ns.due = due
 local function testList()
     local list = {}
     for _, r in ipairs(REMINDERS) do
-        if not db.skip[r.key] then list[#list + 1] = { r = r, item = firstInBags(r) or r.items[1] } end
+        if not db.skip[r.key] then
+            local worn = r.action == "unequip" and anyWorn(r)
+            list[#list + 1] = worn and offEntry(r, worn) or { r = r, item = firstInBags(r) or r.items[1] }
+        end
     end
     if not db.skip.reals then
         list[#list + 1] = { real = true, boss = "Magmus", item = REAL.item, key = "real:test" }
@@ -546,6 +655,10 @@ end
 local function chatLine(d)
     if d.real then
         say(("|cffffffffloot the Real from %s|r (%s)."):format(d.boss, REAL.name))
+        return
+    end
+    if d.r.action == "unequip" then
+        say(("|cfffffffftake off %s|r (no %s reputation here)."):format(itemName(d.item, d.r), repOf(d.r, d.item)))
         return
     end
     say(("|cffffffff%s %s|r (%s)."):format(d.r.action == "equip" and "put on" or "use", itemName(d.item, d.r),
@@ -671,7 +784,9 @@ local function getRow(i)
     pulse:Play()
     b:SetScript("OnEnter", buttonEnter)
     b:SetScript("OnLeave", buttonLeave)
-    b:SetScript("PostClick", function()
+    b:SetScript("PostClick", function(self, _, down)
+        -- a trinket to take off: once a click, as the mouse button comes up
+        if self.offSlot and not down then takeOff(self.offSlot, self.itemID) end
         -- Used or put on: the window checks again (the game's events also tell it).
         C_Timer.After(0.5, queueRefresh)
         C_Timer.After(2, queueRefresh)
@@ -697,17 +812,38 @@ local function layout(list)
     for i, d in ipairs(list) do
         local row = getRow(i)
         local b = row.button
-        -- an item's icon uses it; a Real's icon does nothing (you loot the boss)
-        local uses = not d.real
-        if b.itemID ~= d.item or b.uses ~= uses then
-            b:SetAttribute("type", uses and "item" or nil)
-            b:SetAttribute("item", uses and ("item:" .. d.item) or nil)
-            b.itemID, b.uses = d.item, uses
+        -- What the icon does: uses the item (or puts it on); puts back the last trinket you wore, for a Dawn one; takes
+        -- the Dawn one off (PostClick); or nothing (a Real: you loot the boss).
+        local kind, macro = "item", nil
+        if d.real then
+            kind = "none"
+        elseif d.r.action == "unequip" then
+            if d.back then
+                kind, macro = "macro", ("/equipslot %d item:%d"):format(d.slot, d.back)
+            else
+                kind = "off"
+            end
         end
+        local how = kind .. ":" .. d.item .. ":" .. (macro or "")
+        if b.how ~= how then
+            b:SetAttribute("type", (kind == "item" or kind == "macro") and kind or nil)
+            b:SetAttribute("item", kind == "item" and ("item:" .. d.item) or nil)
+            b:SetAttribute("macrotext", macro)
+            b.how = how
+        end
+        b.itemID = d.item
+        b.offSlot = kind == "off" and d.slot or nil
         if d.real then
             b.icon:SetTexture(ns.RealIcon())
             row.name:SetText(("Loot the Real from %s"):format(d.boss))
             row.why:SetText(("%s: once a day from this boss. You trade them in Booty Bay."):format(REAL.name))
+        elseif d.r.action == "unequip" then
+            anyItem = true
+            b.icon:SetTexture(itemIcon(d.item))
+            row.name:SetText(("Take off %s"):format(itemName(d.item, d.r)))
+            local click = d.back and ("Click to put %s back on."):format(itemName(d.back, d.r))
+                or d.slot and "Click to take it off." or "Take it off in the character window."
+            row.why:SetText(("No %s reputation here. %s"):format(repOf(d.r, d.item), click))
         else
             anyItem = true
             b.icon:SetTexture(itemIcon(d.item))
@@ -894,6 +1030,11 @@ local function loadSettings()
     if type(db.skip) ~= "table" then db.skip = {} end
     if type(cdb.buffUntil) ~= "table" then cdb.buffUntil = {} end
     if type(cdb.reals) ~= "table" then cdb.reals = {} end
+    if type(cdb.trinketWorn) ~= "table" then cdb.trinketWorn = {} end
+    for id, at in pairs(cdb.trinketWorn) do
+        if type(id) ~= "number" or type(at) ~= "number" then cdb.trinketWorn[id] = nil end
+    end
+    cdb.trinketBefore = nil -- a test build kept only the one a Dawn trinket took the place of
     -- the Reals from before yesterday matter no more
     local old = dayStart() - 86400
     for boss, at in pairs(cdb.reals) do
@@ -918,6 +1059,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         -- another dungeon: its bosses are not the ones killed (a run back in after a death keeps them)
         if mapID and mapID ~= realMap then wipe(realKills) end
         realCheck()
+        trinketsChanged()
         refresh()
         C_Timer.After(2, refresh)
     elseif event == "PLAYER_DEAD" then
@@ -955,6 +1097,9 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "BAG_UPDATE_DELAYED" then
         realCheck()
         queueRefresh()
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        trinketsChanged()
+        queueRefresh()
     else
         queueRefresh()
     end
@@ -966,10 +1111,12 @@ local function status()
     say("reminders: " .. ns.WhereText() .. ", sound " .. (db.sound and "on" or "off") .. ".")
     for _, r in ipairs(REMINDERS) do
         local state, item = ns.ItemState(r)
-        local name = item and itemName(item, r) or r.names[1]
+        local name = r.label or (item and itemName(item, r) or r.names[1])
         local text
         if db.skip[r.key] then
             text = "turned off."
+        elseif r.action == "unequip" then
+            text = state == "worn" and ("on; " .. itemName(item, r) .. " is worn.") or "on."
         elseif r.action == "equip" then
             text = state == "worn" and "worn." or state == "bags" and "in your bags, not worn." or "not carried."
         else
@@ -982,7 +1129,8 @@ local function status()
     else
         local _, cap = realTotal()
         say(("%s: looted from %d boss(es) today%s. Reminded as soon as a boss with one dies.")
-            :format(REAL.name, realsToday(), realCapped() and (", and you have the most you may (" .. cap .. ")") or ""))
+            :format(REAL.name, realsToday(),
+                realCapped() and (", and you have the most you may (" .. cap .. ")") or ""))
     end
 end
 

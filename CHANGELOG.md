@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Take the Dawn trinket off where it is no use.** In a dungeon or raid other than Stratholme, Scholomance and Naxxramas, wearing the Seal of the Dawn, the Rune of the Dawn or the Argent Dawn Commission brings a reminder to take it off. Its icon puts back the last trinket you wore that is in your bags (the addon remembers the last 10 you wore, per character), or else puts the Dawn one into your bags. It has its own check box in the settings.
+
 ## 1.1.1
 
 - **The Real is reminded at once.** As soon as a boss with a Real for you dies, the reminder names it (in a fight, once it is over). It used to wait 20 seconds and show only if no Real had come, so a quick loot got no reminder at all. It still goes once the Real comes.

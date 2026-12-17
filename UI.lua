@@ -10,6 +10,7 @@ local W = 560
 local ACCENT = { 1, 0.82, 0 }
 local GRAY = "|cff8c8c8c"
 local GREEN = "|cff5ad75a"
+local AMBER = "|cffffa31f"
 local frame, statusFS
 local checks = {} -- every check box: { cb, fs, get, text } (text: a function when the label changes)
 local notes = {} -- the gray lines under a label: { fs, text function }
@@ -187,8 +188,8 @@ local function Create()
     local ROW = 28
 
     Section("WHAT TO REMIND YOU OF", "Only an item in your bags is reminded. When you already did it (the buff is up, "
-        .. "the trinket is on), nothing is said. The Real: as soon as a boss that has one for you today dies, until "
-        .. "you loot it.")
+        .. "the trinket is on), nothing is said. A Dawn trinket worn where it is no use: take it off. The Real: as "
+        .. "soon as a boss that has one for you today dies, until you loot it.")
     CardStart()
     for _, r in ipairs(ns.REMINDERS) do
         local icons, names = {}, {}
@@ -196,16 +197,19 @@ local function Create()
             icons[#icons + 1] = IconText(id)
             names[#names + 1] = r.names[j]
         end
-        local what = r.action == "equip" and "Put it on" or "Use it"
-        MakeCheck(28, y, ("%s  |cffffffff%s|r"):format(table.concat(icons, ""), table.concat(names, ", ")),
-            { table.concat(names, ", "), ("%s in %s.\n\n%s"):format(what, r.place, r.why:format(ns.RepsText(r))) },
+        local what = r.action == "equip" and "Put it on" or r.action == "unequip" and "Take it off" or "Use it"
+        local label = r.label or table.concat(names, ", ")
+        MakeCheck(28, y, ("%s  |cffffffff%s|r"):format(table.concat(icons, ""), label),
+            { label, ("%s in %s.\n\n%s"):format(what, r.place, r.why:format(ns.RepsText(r))) },
             function() return not ns.db.skip[r.key] end, function(v) ns.SetReminder(r.key, v) end)
         y = y + 24
         -- under it: the reputation (of the item you have, when you have one), where, and whether you have it
         MakeNote(56, y, function()
             local state, item = ns.ItemState(r)
             local s = "not in your bags"
-            if state == "worn" then
+            if r.action == "unequip" then
+                s = state == "worn" and (AMBER .. "worn|r") or "none worn"
+            elseif state == "worn" then
                 s = GREEN .. "worn|r"
             elseif state == "bags" then
                 s = GREEN .. "in your bags|r"

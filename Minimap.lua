@@ -81,10 +81,12 @@ local function ShowTooltip(owner, drag)
     end
     for _, r in ipairs(ns.REMINDERS) do
         local state, item = ns.ItemState(r)
-        local name = item and ns.ItemName(item, r) or r.names[1]
+        local name = r.label or (item and ns.ItemName(item, r) or r.names[1])
         local text, cr, cg, cb = "not in your bags", 0.55, 0.55, 0.55
         if db.skip[r.key] then
             text, cr, cg, cb = "turned off", 1, 0.36, 0.36
+        elseif r.action == "unequip" then
+            text, cr, cg, cb = "on", 1, 1, 1
         elseif state == "worn" then
             text, cr, cg, cb = "worn", 0.35, 0.84, 0.35
         elseif state == "bags" then
