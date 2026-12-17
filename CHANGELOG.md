@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Real is reminded at once.** As soon as a boss with a Real for you dies, the reminder names it (in a fight, once it is over). It used to wait 20 seconds and show only if no Real had come, so a quick loot got no reminder at all. It still goes once the Real comes.
+
 ## 1.1.0
 
 - **Loot the Real.** In the dungeons from Sunken Temple on, each boss has a Tarnished Undermine Real for you once a day. If such a boss dies and no Real comes in 20 seconds, a reminder names the boss to loot, in the window and in the chat, as you set. It goes once the Real comes, with the X, or 10 minutes after the kill. Nothing is said for a boss you looted today, or when you have the most Reals you may. A new check box turns it off. `/reprem status` and the minimap button's tooltip show how many bosses gave you their Real today.

@@ -558,7 +558,7 @@ reenter(329)
 check(logHas("use Elemental Attractor|r (Earthen Ring)") and logHas("put on Seal of the Dawn|r (Argent Dawn)"),
     "the attractor names the Earthen Ring, the seal the Argent Dawn")
 
--- 20. The Real: a boss that has one dies, and none came in 20 s: a reminder. Looted: it goes, not again that day.
+-- 20. The Real: a boss that has one dies: a reminder at once. Looted: it goes, not again that day.
 local MAGMUS, ROCCOR, INCENDIUS, RATTLEGORE, GANDLING = 244, 228, 232, 2811, 2801
 local function bossDies(id, success)
     fire("ENCOUNTER_END", id, "Boss", 1, 5, success == nil and 1 or success)
@@ -580,10 +580,8 @@ ns.SetWhere("both")
 reenter(230) -- Blackrock Depths
 check(not shown(), "nothing carried, no boss down: no window")
 bossDies(MAGMUS)
-advance(10)
-check(not shown(), "no reminder while you may still loot it")
-advance(11)
-check(shown() and rowsShown() == 1 and rowText("Loot the Real from Magmus"), "a reminder 20 s after Magmus died")
+advance(1)
+check(shown() and rowsShown() == 1 and rowText("Loot the Real from Magmus"), "a reminder as soon as Magmus died")
 check(button(1).attrs.type == nil and button(1).attrs.item == nil, "the Real's icon uses no item")
 check(logHas("loot the Real from Magmus") and S.sounds == sounds + 1, "a chat line and the sound")
 lootReal()
@@ -602,19 +600,21 @@ fire("ENCOUNTER_END", INCENDIUS, "Lord Incendius", 1, 5, SECRET)
 advance(25)
 check(not shown(), "nothing for those")
 
--- 22. Looted before the 20 s: never shown. Two bosses down, the second looted: the first is reminded.
+-- 22. Looted right away: shown, then gone. Two bosses down, the second looted: the first is still reminded.
 bossDies(INCENDIUS)
-advance(5)
+advance(1)
+check(shown() and rowText("Loot the Real from Lord Incendius"), "shown at once after Lord Incendius died")
 lootReal()
-advance(20)
-check(not shown(), "looted at once: no reminder")
+advance(1)
+check(not shown(), "looted right away: gone")
 toReset() -- the next day
 bossDies(INCENDIUS)
 advance(2)
 bossDies(MAGMUS)
 advance(2)
+check(rowsShown() == 2, "two bosses down: two rows")
 lootReal()
-advance(20)
+advance(1)
 check(shown() and rowsShown() == 1 and rowText("Loot the Real from Lord Incendius"),
     "the next day: Magmus looted, Lord Incendius reminded")
 

@@ -61,7 +61,8 @@ function ns.RepsText(r)
 end
 
 -- The Tarnished Undermine Real: each boss below has one for you once a day (until the daily reset), in its corpse.
--- You trade them in Booty Bay. A while after such a boss dies, if no Real came, a reminder says to loot it.
+-- You trade them in Booty Bay. As soon as such a boss dies (after the fight), a reminder says to loot it, until the
+-- Real comes.
 -- Bosses by encounter ID, as ENCOUNTER_END gives it (in dungeons the game doesn't hide it). Two IDs for a boss: the
 -- old encounter and WoW Forever's own. The list follows ForeverDungeonJournal: every boss of the dungeons from Sunken
 -- Temple on, but the ones it found give none (most of Blackrock Depths' first half, the guards of Dire Maul North...).
@@ -108,9 +109,7 @@ REAL.bosses = {
     [3600] = "Vitrix",
 }
 ns.REAL = REAL
-local REAL_WAIT = 20 -- seconds after the boss dies: time to loot it before the reminder comes
 local REAL_KEEP = 600 -- seconds after which a boss left unlooted is no longer reminded
-ns.REAL_WAIT = REAL_WAIT
 
 -- Where a reminder goes (RepReminderDB.where), in the settings' order.
 local WHERE = {
@@ -417,7 +416,7 @@ local function bossDied(id, success)
     local key = "real:" .. boss
     dismissed[key] = nil
     realKills[#realKills + 1] = { boss = boss, at = GetTime(), key = key }
-    C_Timer.After(REAL_WAIT + 0.1, refresh)
+    queueRefresh() -- at once (in a fight: when it is over)
     C_Timer.After(REAL_KEEP + 0.1, refresh)
 end
 
@@ -430,7 +429,7 @@ local function realsDue(list)
     end
     if db.skip.reals or realCapped() then return end
     for _, k in ipairs(realKills) do
-        if now - k.at >= REAL_WAIT and not dismissed[k.key] then
+        if not dismissed[k.key] then
             list[#list + 1] = { real = true, boss = k.boss, item = REAL.item, key = k.key }
         end
     end
@@ -982,9 +981,8 @@ local function status()
         say(REAL.name .. ": turned off.")
     else
         local _, cap = realTotal()
-        say(("%s: looted from %d boss(es) today%s. A boss you don't loot is reminded %d s after it dies.")
-            :format(REAL.name, realsToday(), realCapped() and (", and you have the most you may (" .. cap .. ")") or "",
-                REAL_WAIT))
+        say(("%s: looted from %d boss(es) today%s. Reminded as soon as a boss with one dies.")
+            :format(REAL.name, realsToday(), realCapped() and (", and you have the most you may (" .. cap .. ")") or ""))
     end
 end
 

@@ -187,8 +187,8 @@ local function Create()
     local ROW = 28
 
     Section("WHAT TO REMIND YOU OF", "Only an item in your bags is reminded. When you already did it (the buff is up, "
-        .. "the trinket is on), nothing is said. The Real: when a boss that has one for you today died and you "
-        .. "didn't loot it.")
+        .. "the trinket is on), nothing is said. The Real: as soon as a boss that has one for you today dies, until "
+        .. "you loot it.")
     CardStart()
     for _, r in ipairs(ns.REMINDERS) do
         local icons, names = {}, {}
@@ -219,8 +219,8 @@ local function Create()
     local REAL = ns.REAL
     MakeCheck(28, y, ("|T%s:16:16:0:0:64:64:5:59:5:59|t  |cffffffff%s|r"):format(tostring(ns.RealIcon()), REAL.name),
         { REAL.name, ("Loot it from the boss.\n\nIn the dungeons from Sunken Temple on, each boss has one for you once "
-            .. "a day. If a boss with one dies and no Real comes in %d seconds, you are reminded to loot it. You trade "
-            .. "them in Booty Bay."):format(ns.REAL_WAIT) },
+            .. "a day. As soon as a boss with one dies, you are reminded to loot it, until the Real comes. You trade "
+            .. "them in Booty Bay.") },
         function() return not ns.db.skip.reals end, function(v) ns.SetReminder("reals", v) end)
     y = y + 24
     MakeNote(56, y, function()
@@ -231,7 +231,7 @@ local function Create()
     CardEnd()
 
     Section("WHERE TO REMIND YOU", "Each time you come into a dungeon or raid with something to do, after a death, "
-        .. "when the buff runs out, and after a boss whose Real you leave.")
+        .. "when the buff runs out, and when a boss with a Real for you dies.")
     CardStart()
     local WHERE_TIPS = {
         both = "The window in the middle of the screen, and a line in the chat.",

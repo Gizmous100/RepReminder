@@ -27,7 +27,7 @@ No other WoW Forever item works like these (checked in December 2026). Items you
 
 ### The Tarnished Undermine Real
 
-In the dungeons from Sunken Temple on, each boss has a **Tarnished Undermine Real** for you once a day, in its corpse. You trade them in Booty Bay. If such a boss dies and no Real comes in 20 seconds, you are reminded to loot it, with the boss's name. The reminder goes once the Real comes, with the X, or 10 minutes after the kill. Nothing is said for a boss you looted today, or when you have the most Reals you may.
+In the dungeons from Sunken Temple on, each boss has a **Tarnished Undermine Real** for you once a day, in its corpse. You trade them in Booty Bay. As soon as such a boss dies, you are reminded to loot it, with the boss's name (in a fight, once it is over). The reminder goes once the Real comes, with the X, or 10 minutes after the kill. Nothing is said for a boss you looted today, or when you have the most Reals you may.
 
 - The bosses are known by the fight's ID, which the game doesn't hide in dungeons. The list follows ForeverDungeonJournal: every boss of Sunken Temple, Blackrock Depths, Blackrock Spire, Dire Maul, Scholomance and Stratholme, but the ones it found give none (most of Blackrock Depths' first half, the guards of Dire Maul North...). Also Blackmaw Hold and Shaper's Terrace, where no loot table shows the Real yet.
 - A boss with no fight ID (Pusillin, Ezra Grimm) gets no reminder.
