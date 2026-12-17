@@ -34,6 +34,8 @@ local function resetState()
     S.slots = {}             -- inventory slot -> itemID (the trinket slots: 13, 14)
     S.free = { [0] = 16 }    -- bag -> free slots
     S.cursor, S.putIn = nil, nil
+    S.zone = nil             -- outside: the zone's map ID (C_Map); nil, the game doesn't tell it
+    S.mapParents = {}        -- map ID -> the map it is in
     S.auras = {}             -- spellID -> { expirationTime = }
     S.aurasSecret = false
     S.cooldowns = {}         -- itemID -> { start, duration }
@@ -78,6 +80,10 @@ C_Container = {
     ContainerIDToInventoryID = function(bag) return 30 + bag end,
 }
 GetInventoryItemID = function(_, slot) return S.slots[slot] end
+C_Map = {
+    GetBestMapForUnit = function() return S.zone end,
+    GetMapInfo = function(id) return { mapID = id, parentMapID = S.mapParents[id] or 0 } end,
+}
 PickupInventoryItem = function(slot) S.cursor, S.cursorFrom = S.slots[slot], slot end
 -- The item on the cursor, taken from its slot, into a bag (0: the backpack, else the bag's inventory slot).
 local function putAway(where)
@@ -817,6 +823,72 @@ local kept = 0
 for _ in pairs(RepReminderCharDB.trinketWorn) do kept = kept + 1 end
 check(kept == 10 and RepReminderCharDB.trinketWorn[60012] and not RepReminderCharDB.trinketWorn[HOJ],
     "the last 10 trinkets kept: " .. kept)
+
+-- 28. Outside: in the Plaguelands put the Dawn trinket on; in any other zone take it off. Nothing else outside, and
+-- nothing where the game doesn't tell the zone or in a battleground.
+local EPL, WPL, ELWYNN, DUN_MOROGH, STEPPES, LIGHTS_HOPE = 1423, 1422, 1429, 1426, 1428, 99001
+S.mapParents[LIGHTS_HOPE] = EPL
+local function goZone(z)
+    S.zone = z
+    fire("ZONE_CHANGED_NEW_AREA")
+    advance(1)
+end
+wear(13, nil) -- the last trinket worn, into the bags
+wear(14, nil) -- the Commission too
+S.bags = { [COMMISSION] = 1, [60012] = 1, [ATTRACTOR] = 1 }
+S.zone = ELWYNN
+leave()
+check(not shown(), "outside, no Dawn trinket worn: nothing (the attractor counts only in dungeons)")
+goZone(EPL)
+check(shown() and rowsShown() == 1 and rowText("Put on Argent Dawn Commission"), "Eastern Plaguelands: put it on")
+check(button(1).attrs.type == "item" and button(1).attrs.item == "item:" .. COMMISSION, "its icon puts it on")
+wear(14, COMMISSION)
+advance(1)
+check(not shown(), "on: the reminder goes")
+goZone(WPL)
+check(not shown(), "Western Plaguelands: it stays on")
+goZone(LIGHTS_HOPE)
+check(not shown(), "a smaller map in the Plaguelands counts as them")
+printed = {}
+goZone(ELWYNN)
+check(shown() and rowText("Take off Argent Dawn Commission") and rowText("Click to put item 60012 back on."),
+    "out of the Plaguelands: take it off, the last trinket back on")
+check(logHas("take off Argent Dawn Commission"), "the chat line outside")
+closeX.scripts.OnClick(closeX)
+advance(1)
+goZone(DUN_MOROGH)
+check(not shown(), "closed with the X: it stays closed out in the world")
+goZone(EPL)
+goZone(ELWYNN)
+check(shown(), "back from the Plaguelands: shown again")
+
+-- Out of a dungeon: out of Stratholme into the Plaguelands it stays on; out of Blackrock Depths into the world, off.
+-- A Real left in Blackrock Depths is not reminded outside.
+S.bags[ATTRACTOR] = 0 -- it would count in the dungeons
+S.zone = EPL
+enter(329)
+check(not shown(), "Stratholme: it stays on")
+leave()
+check(not shown(), "out into the Eastern Plaguelands: it stays on")
+enter(230)
+toReset()
+bossDies(MAGMUS)
+advance(1)
+check(rowsShown() == 2 and rowText("Take off Argent Dawn Commission") and rowText("Loot the Real from Magmus"),
+    "Blackrock Depths: take it off, and the Real")
+S.zone = STEPPES
+leave()
+check(shown() and rowsShown() == 1 and rowText("Take off Argent Dawn Commission"),
+    "out into Burning Steppes: take it off; no Real outside")
+goZone(nil)
+check(not shown(), "the game doesn't tell the zone: nothing")
+S.zone = ELWYNN
+S.inside, S.kind = true, "pvp"
+fire("PLAYER_ENTERING_WORLD", false, false)
+advance(3)
+check(not shown(), "a battleground: nothing")
+leave()
+check(shown(), "back outside: shown")
 
 realPrint(("%d checks, %d failed"):format(checks, failures))
 exit(failures == 0 and 0 or 1)

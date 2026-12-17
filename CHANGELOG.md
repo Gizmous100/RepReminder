@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Dawn trinket outside too.** In Eastern and Western Plaguelands, where the Scourge also drop Scourgestones, you are reminded to put on the Seal of the Dawn, the Rune of the Dawn or the Argent Dawn Commission. In any other zone, wearing one brings the reminder to take it off, as in a dungeon. It comes when you leave a dungeon and when you go into or out of the Plaguelands. Closed with the X, it stays closed until then. Not in battlegrounds.
+
 ## 1.2.0
 
 - **Take the Dawn trinket off where it is no use.** In a dungeon or raid other than Stratholme, Scholomance and Naxxramas, wearing the Seal of the Dawn, the Rune of the Dawn or the Argent Dawn Commission brings a reminder to take it off. Its icon puts back the last trinket you wore that is in your bags (the addon remembers the last 10 you wore, per character), or else puts the Dawn one into your bags. It has its own check box in the settings.

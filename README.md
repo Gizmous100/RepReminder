@@ -2,7 +2,7 @@
 
 # Rep Reminder
 
-A World of Warcraft addon (WoW Forever). When you enter a dungeon, it reminds you to use the item that lets you gain reputation there, or to take off an Argent Dawn trinket that does nothing there. After a boss dies, it reminds you to loot its Tarnished Undermine Real. You choose where: a window in the middle of the screen, a line in the chat, both, or nowhere. Click the item's icon in the window to use it. The window goes away once it is done.
+A World of Warcraft addon (WoW Forever). When you enter a dungeon, it reminds you to use the item that lets you gain reputation there, or to take off an Argent Dawn trinket that does nothing there. Outside too, it tells you to put that trinket on in the Plaguelands and to take it off anywhere else. After a boss dies, it reminds you to loot its Tarnished Undermine Real. You choose where: a window in the middle of the screen, a line in the chat, both, or nowhere. Click the item's icon in the window to use it. The window goes away once it is done.
 
 Type `/reprem` in game, or click the minimap button.
 
@@ -19,8 +19,8 @@ Type `/reprem` in game, or click the minimap button.
 ## What it reminds you of
 
 - **Elemental Attractor** (Horde) or **Arcane Censer** (Alliance), in every dungeon and raid: use it when its buff, Magical Awareness, is off. While it is up, casters and strong enemies drop Motes of Unstable Magic. The Horde turns them in for the Earthen Ring, the Alliance for the Kirin Tor.
-- **Seal of the Dawn**, **Rune of the Dawn** or **Argent Dawn Commission**, in Stratholme and Scholomance: put it on when you don't wear any of them. The Scourge drop Scourgestones for the Argent Dawn only while you wear it. Kills there give Argent Dawn reputation without it.
-- **The same trinkets, worn anywhere else:** take it off. Argent Dawn reputation comes only in Stratholme, Scholomance and Naxxramas, so in every other dungeon and raid the trinket takes the place of a better one. Click its icon to put back the last trinket you wore that is in your bags: the addon remembers the trinkets you wear (the last 10, per character). With none of them in your bags, the click puts the Dawn trinket into your bags. Trinkets change only out of a fight.
+- **Seal of the Dawn**, **Rune of the Dawn** or **Argent Dawn Commission**, in Stratholme, Scholomance and the Plaguelands (Eastern and Western): put it on when you don't wear any of them. The Scourge drop Scourgestones for the Argent Dawn only while you wear it. Kills there give Argent Dawn reputation without it.
+- **The same trinkets, worn anywhere else:** take it off. Argent Dawn reputation comes only in Stratholme, Scholomance, Naxxramas and the Plaguelands, so in every other dungeon, raid and zone the trinket takes the place of a better one. Click its icon to put back the last trinket you wore that is in your bags: the addon remembers the trinkets you wear (the last 10, per character). With none of them in your bags, the click puts the Dawn trinket into your bags. Trinkets change only out of a fight.
 
 You only get a reminder for an item you have: in your bags, or worn for the one to take off. Each one can be turned off in the settings.
 
@@ -45,6 +45,7 @@ In the dungeons from Sunken Temple on, each boss has a **Tarnished Undermine Rea
 ## How it works
 
 - **Each time you enter** a dungeon or raid it checks. It tells you once for each item, not again while it waits.
+- **Outside** only the Dawn trinket counts. It checks when you come out of a dungeon, and when you go into or out of the Plaguelands. Closed with the X, it stays closed until then. Not in battlegrounds.
 - **The icon is a button.** Clicking it uses the item. A trinket goes on as with a right-click in your bags. To take a Dawn trinket off, it puts back the last trinket you wore, or the Dawn one into your bags. A Real's icon does nothing: you loot the boss.
 - **The X closes the window** until you enter again. It also comes back after a death or when the buff runs out.
 - **In a fight** the game does not let addons show or hide a window with a button. The window fades, and a new reminder waits until the fight is over.

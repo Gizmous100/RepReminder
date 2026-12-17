@@ -1,7 +1,7 @@
--- Rep Reminder: in a dungeon, reminds you to use (or put on) the item that lets you gain reputation there, to take off
--- an Argent Dawn trinket where it is no use, and to loot the Tarnished Undermine Real from a boss. As you choose: a
--- window in the middle of the screen, whose icon is a button that does it, a line in the chat, both, or nothing. UI.lua
--- is the settings window, Minimap.lua the button on the minimap.
+-- Rep Reminder: in a dungeon, reminds you to use (or put on) the item that lets you gain reputation there, and to loot
+-- the Tarnished Undermine Real from a boss. Outside too: an Argent Dawn trinket on in the Plaguelands, and off where it
+-- is no use. As you choose: a window in the middle of the screen, whose icon is a button that does it, a line in the
+-- chat, both, or nothing. UI.lua is the settings window, Minimap.lua the button on the minimap.
 local ADDON, ns = ...
 
 -- What to remind of.
@@ -11,9 +11,16 @@ local ADDON, ns = ...
 -- reps: the faction each item is for. why: what it does, %s the faction. label: its name in the settings, when not the
 -- items' names.
 -- instances: the instance map IDs where it counts. None: every dungeon and raid. notIn: the ones where it doesn't (an
--- instance the game doesn't name is one of them). place: where, in words.
+-- instance the game doesn't name is one of them).
+-- Outside (the open world, not a battleground): zones, the zones where it counts; notInZones, the ones where it
+-- doesn't (it counts in every other one). Neither: it never counts outside. place: where, in words.
 -- No other WoW Forever item works like these (searched 2026-12-10: guides on Wowhead, Icy Veins, Method and
 -- others list only these two). Items you just turn in (Scourgestones, Blackmaw Pouches...) need no reminder.
+
+-- The Plaguelands, by the game's map IDs (C_Map): Western 1422, Eastern 1423. Their Scourge drop Scourgestones too,
+-- while you wear a Dawn trinket.
+local PLAGUELANDS = { [1422] = true, [1423] = true }
+
 local REMINDERS = {
     {
         key = "awareness",
@@ -36,7 +43,8 @@ local REMINDERS = {
         names = { "Seal of the Dawn", "Rune of the Dawn", "Argent Dawn Commission" },
         reps = { "Argent Dawn", "Argent Dawn", "Argent Dawn" },
         instances = { [329] = true, [289] = true }, -- Stratholme, Scholomance
-        place = "Stratholme and Scholomance",
+        zones = PLAGUELANDS,
+        place = "Stratholme, Scholomance and the Plaguelands",
         why = "The Scourge drop Scourgestones for the %s only while you wear it.",
     },
     {
@@ -50,9 +58,10 @@ local REMINDERS = {
         -- Argent Dawn reputation there: Stratholme, Scholomance, and Naxxramas (its kills give it, and the seal and the
         -- rune help against its undead).
         notIn = { [329] = true, [289] = true, [533] = true },
-        place = "every other dungeon and raid",
-        why = "%s reputation comes only in Stratholme, Scholomance and Naxxramas. Elsewhere, the window's icon puts "
-            .. "back the last trinket you wore, or takes it off.",
+        notInZones = PLAGUELANDS,
+        place = "every other dungeon, raid and zone",
+        why = "%s reputation comes only in Stratholme, Scholomance, Naxxramas and the Plaguelands. Elsewhere, the "
+            .. "window's icon puts back the last trinket you wore, or takes it off.",
     },
 }
 ns.REMINDERS = REMINDERS
@@ -231,6 +240,54 @@ local function currentInstance()
         (plain(name) and type(name) == "string") and name or nil
 end
 ns.CurrentInstance = currentInstance
+
+-- Outside, in the open world: the zone's map ID (a smaller map in it, a town or a cave, counts as the zone where it
+-- matters: in the Plaguelands), 0 when the game doesn't tell it. Nil in any instance, a battleground too.
+local function outdoorZone()
+    if IsInInstance then
+        local inside = IsInInstance()
+        if not plain(inside) or inside then return nil end
+    end
+    if not (C_Map and C_Map.GetBestMapForUnit) then return 0 end
+    local id = call(C_Map.GetBestMapForUnit, "player")
+    if not (plain(id) and type(id) == "number") then return 0 end
+    local m = id
+    for _ = 1, 5 do
+        if PLAGUELANDS[m] then return m end
+        local info = C_Map.GetMapInfo and call(C_Map.GetMapInfo, m)
+        local parent = type(info) == "table" and info.parentMapID
+        if not (plain(parent) and type(parent) == "number" and parent > 0) then break end
+        m = parent
+    end
+    return id
+end
+
+-- Whether a reminder counts here: in a dungeon or raid (mapID), or outside in a zone.
+local function countsHere(r, mapID, zone)
+    if mapID then
+        return (not r.instances or r.instances[mapID]) and not (r.notIn and (mapID == 0 or r.notIn[mapID]))
+    end
+    if not zone or zone == 0 then return false end
+    if r.zones then return r.zones[zone] == true end
+    if r.notInZones then return not r.notInZones[zone] end
+    return false
+end
+
+-- Where you are, for the X: a dungeon (each way in is a new entry), the Plaguelands, or the rest of the world. A
+-- reminder closed with the X comes back in a new one.
+local lastArea
+local function newArea(entering)
+    local mapID = currentInstance()
+    local key
+    if mapID then
+        key = "instance:" .. mapID
+    else
+        local zone = outdoorZone()
+        key = not zone and "other" or zone == 0 and "unknown" or PLAGUELANDS[zone] and "plague" or "world"
+    end
+    if (entering and mapID) or key ~= lastArea then wipe(dismissed) end
+    lastArea = key
+end
 
 local function isDead()
     local dead = UnitIsDeadOrGhost("player")
@@ -569,10 +626,10 @@ end
 local function due()
     local list = {}
     local mapID = currentInstance()
-    if not mapID or isDead() then return list end
+    local zone = not mapID and outdoorZone() or nil
+    if (not mapID and not zone) or isDead() then return list end
     for _, r in ipairs(REMINDERS) do
-        if not db.skip[r.key] and not dismissed[r.key] and (not r.instances or r.instances[mapID])
-            and not (r.notIn and (mapID == 0 or r.notIn[mapID])) then
+        if not db.skip[r.key] and not dismissed[r.key] and countsHere(r, mapID, zone) then
             local item
             if r.action == "equip" then
                 if not anyWorn(r) then item = firstInBags(r) end
@@ -585,7 +642,7 @@ local function due()
             if item then list[#list + 1] = r.action == "unequip" and offEntry(r, item) or { r = r, item = item } end
         end
     end
-    realsDue(list)
+    if mapID then realsDue(list) end
     return list
 end
 ns.due = due
@@ -885,11 +942,11 @@ function refresh()
     local list
     if testing then
         list = testList()
-    elseif db.where == "none" or not mapID then
+    elseif db.where == "none" then
         list = {}
     else
-        list = due()
-        scheduleExpiry()
+        list = due() -- outside: only the Dawn trinket
+        if mapID then scheduleExpiry() end
     end
     if ns.Changed then ns.Changed() end
     -- In a fight the game does not let addons show or hide a window with a button: it all waits until the fight is
@@ -1005,6 +1062,7 @@ events:RegisterEvent("ENCOUNTER_END")
 events:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
 events:RegisterEvent("CHAT_MSG_CURRENCY")
 events:RegisterEvent("CHAT_MSG_LOOT")
+events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 if events.RegisterUnitEvent then
     events:RegisterUnitEvent("UNIT_AURA", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -1051,11 +1109,11 @@ events:SetScript("OnEvent", function(_, event, ...)
         if ns.MinimapButton then ns.MinimapButton.Init() end
         events:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_ENTERING_WORLD" then
-        -- Each way into a dungeon is a new entry: closed reminders come back. Checked now and again a moment later,
-        -- when the game has settled after the loading screen.
+        -- Each way into a dungeon is a new entry: closed reminders come back (outside: in another area). Checked now
+        -- and again a moment later, when the game has settled after the loading screen.
         testing = false
         local mapID = currentInstance()
-        if mapID then wipe(dismissed) end
+        newArea(true)
         -- another dungeon: its bosses are not the ones killed (a run back in after a death keeps them)
         if mapID and mapID ~= realMap then wipe(realKills) end
         realCheck()
@@ -1096,6 +1154,9 @@ events:SetScript("OnEvent", function(_, event, ...)
         if ownRealLine(event, arg1) and realTotal() == nil then realLooted() end
     elseif event == "BAG_UPDATE_DELAYED" then
         realCheck()
+        queueRefresh()
+    elseif event == "ZONE_CHANGED_NEW_AREA" then
+        newArea(false)
         queueRefresh()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         trinketsChanged()

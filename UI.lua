@@ -235,7 +235,8 @@ local function Create()
     CardEnd()
 
     Section("WHERE TO REMIND YOU", "Each time you come into a dungeon or raid with something to do, after a death, "
-        .. "when the buff runs out, and when a boss with a Real for you dies.")
+        .. "when the buff runs out, and when a boss with a Real for you dies. The Dawn trinket outside too: when you "
+        .. "come out of a dungeon, and into or out of the Plaguelands.")
     CardStart()
     local WHERE_TIPS = {
         both = "The window in the middle of the screen, and a line in the chat.",
