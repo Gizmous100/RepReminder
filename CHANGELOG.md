@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - **The Real is reminded at once.** As soon as a boss with a Real for you dies, the reminder names it (in a fight, once it is over). It used to wait 20 seconds and show only if no Real had come, so a quick loot got no reminder at all. It still goes once the Real comes.
 
